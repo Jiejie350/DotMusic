@@ -26,10 +26,12 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      await loadPrefs();
-      setAlbums(await loadAlbums());
-      setSpConnected(await Spotify.connected());
-      if (await requestAccess()) setSongs(await loadSongs()); else setDenied(true);
+      try { await loadPrefs(); } catch {}
+      try { setAlbums(await loadAlbums()); } catch {}
+      try { setSpConnected(await Spotify.connected()); } catch {}
+      try {
+        if (await requestAccess()) setSongs(await loadSongs()); else setDenied(true);
+      } catch (e: any) { setStatus({ kind: 'error', text: String(e?.message ?? e) }); }
     })();
   }, []);
 
