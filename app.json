@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "dot.",
+    "slug": "dot-music",
+    "version": "1.0.0",
+    "description": "A minimal local music player with synced lyrics on the lock screen.",
+    "orientation": "portrait",
+    "scheme": "dotmusic",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#060505",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.dotmusic.player",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#060505"
+      },
+      "permissions": [
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.INTERNET"
+      ]
+    },
+    "plugins": [
+      ["expo-audio", { "enableBackgroundPlayback": true }],
+      "expo-secure-store",
+      "expo-web-browser"
+    ]
+  }
+}
