@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "dot.",
+    "name": "dot",
     "slug": "dot-music",
     "version": "1.0.0",
     "description": "A minimal local music player with synced lyrics on the lock screen.",
