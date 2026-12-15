@@ -7,23 +7,23 @@
     "android": "expo run:android"
   },
   "dependencies": {
-    "@react-native-async-storage/async-storage": "*",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~55.0.0",
-    "expo-audio": "*",
-    "expo-auth-session": "*",
-    "expo-clipboard": "*",
-    "expo-crypto": "*",
-    "expo-linear-gradient": "*",
-    "expo-secure-store": "*",
-    "expo-status-bar": "*",
-    "expo-web-browser": "*",
-    "react": "*",
-    "react-native": "*",
-    "react-native-safe-area-context": "*",
-    "react-native-svg": "*"
+    "expo-audio": "~55.0.18",
+    "expo-auth-session": "~55.0.19",
+    "expo-clipboard": "~55.0.17",
+    "expo-crypto": "~55.0.19",
+    "expo-linear-gradient": "~55.0.18",
+    "expo-secure-store": "~55.0.18",
+    "expo-status-bar": "~55.0.6",
+    "expo-web-browser": "~55.0.20",
+    "react": "19.2.0",
+    "react-native": "0.83.10",
+    "react-native-safe-area-context": "~5.6.2",
+    "react-native-svg": "15.15.3"
   },
   "devDependencies": {
-    "@types/react": "*",
-    "typescript": "*"
+    "@types/react": "~19.2.10",
+    "typescript": "~5.9.2"
   }
 }
