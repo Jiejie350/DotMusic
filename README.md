@@ -17,3 +17,39 @@ Design tokens live in `src/theme.ts` (one hue, 357deg, for every shade) so a des
 Push to GitHub, then Actions > Build APK > download `DotMusic-apk`.
 This needs a dev build, not Expo Go, because of the native module.
 Preview image for store listings / link cards: `docs/preview.png`.
+
+## Provider integrations
+
+### Music and playback sources
+- **Audius** — public catalog search/trending and Audius stream URLs.
+- **Jamendo** — licensed catalog/audio; requires your own Jamendo Client ID.
+- **Subsonic-compatible servers** — Navidrome, Airsonic and Gonic using your server credentials.
+- **Jellyfin** — authenticated personal-library search and streaming.
+- **On-device library** — local files read through the Android native module.
+- **Spotify** — OAuth/catalog metadata and playlist/album references; Spotify Web API access does not grant unrestricted full-track streaming.
+- **YouTube Data API** — playlist/album metadata import using your own API key; it is not an audio-stream resolver.
+
+### Synchronized lyrics
+- **LRCLIB** — exact lookup and search; synced LRC preferred.
+- **NetEase Cloud Music** — public web lyric endpoint; LRC.
+- **KuGou** — lyric search/download endpoint; LRC.
+
+These three are the implemented synced-lyrics adapters. Other community projects/providers should not be presented as integrated until their current API, licensing, and response format have been verified and an adapter has been tested. The current player parses timestamped LRC; it does not yet render per-word TTML/Karaoke timing.
+
+### Artwork enrichment
+- **iTunes Search API** — fills missing artwork from a track match.
+- **MusicBrainz** — recording/release identification fallback.
+- **Cover Art Archive** — release cover image fallback.
+
+Artwork enrichment is enabled by default and can be disabled in Settings. Requests are limited to the first 12 missing-art search results, and original song results remain available if enrichment fails. MusicBrainz requests include an application User-Agent and are rate-limited.
+
+### Not implemented as audio providers
+Deezer, Apple Music, Last.fm, Spotify, YouTube Music, BetterLyrics, SimpMusic, Unison, lrc.red and Binimum are not claimed as working DotMusic adapters in this build. Some are catalog/services or community projects rather than unrestricted streaming APIs; add them only through documented, permitted interfaces. Do not scrape protected streams or embed third-party credentials in the app.
+
+
+## Interface refresh (1.2.0)
+
+- Added a persistent bottom navigation bar for Home, Search, Your Library, and Settings.
+- Refreshed the home library with clearer hierarchy, cleaner track rows, and a compact mini-player.
+- Updated the palette to a restrained Nothing-inspired black, white, and signal-red theme.
+- The interface borrows familiar music-player patterns without copying Spotify or Obsidian branding.

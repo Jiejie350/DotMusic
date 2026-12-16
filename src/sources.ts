@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import { kv, secret, prefs } from './store';
 import type { Song } from './types';
+import { enrichSongs } from './enrichment';
 
 const APP = 'DotMusic';
 const enc = encodeURIComponent;
@@ -160,5 +161,6 @@ export async function search(query: string, source: SourceId): Promise<{ songs: 
     })());
   }
   await Promise.all(jobs);
-  return { songs: mix(lists), notes };
+  const songs = mix(lists);
+  return { songs: prefs.artworkLookup ? await enrichSongs(songs) : songs, notes };
 }

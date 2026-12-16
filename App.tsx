@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BackHandler, View } from 'react-native';
+import { BackHandler, Pressable, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { color } from './src/theme';
@@ -128,6 +128,22 @@ export default function App() {
             <DetailScreen album={album} songs={songs} onPlayLocal={play}
               onDelete={async () => { const next = albums.filter(a => a.id !== album.id); setAlbums(next); await saveAlbums(next); setScreen('albums'); }}
               onBack={() => setScreen('albums')} onError={t => setStatus({ kind: 'error', text: t })} />
+          )}
+          {(['library', 'search', 'yours', 'settings'].includes(screen)) && (
+            <View style={{ flexDirection: 'row', paddingTop: 9, paddingBottom: 8, paddingHorizontal: 10, backgroundColor: '#0D0C0D', borderTopWidth: 1, borderTopColor: '#292426' }}>
+              {([
+                ['library', '⌂', 'Home'], ['search', '⌕', 'Search'], ['yours', '▤', 'Library'], ['settings', '⚙', 'Settings'],
+              ] as const).map(([target, glyph, label]) => {
+                const active = screen === target;
+                return <Pressable key={target} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => setScreen(target)}
+                  style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 }}>
+                  <View style={{ minWidth: 54, height: 31, paddingHorizontal: 13, borderRadius: 18, backgroundColor: active ? '#382025' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: active ? '#FF6675' : '#898286', fontSize: 21, fontWeight: active ? '800' : '400' }}>{glyph}</Text>
+                  </View>
+                  <Text style={{ color: active ? '#F5F2F2' : '#898286', fontSize: 10, marginTop: 4, fontWeight: active ? '800' : '600' }}>{label}</Text>
+                </Pressable>;
+              })}
+            </View>
           )}
         </View>
       </SafeAreaView>

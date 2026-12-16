@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
 import { color, GUTTER, mono } from './theme';
 import { Btn, CircleBtn, CrossFade, DotBar, EasedFade, Field, Hang, Label, Row, Sheet, StatusLine, ToggleRow } from './ui';
 import { chooseSource, cycleSleep, jumpTo, seek, seekMs, skip, syncLock, toggle, usePlayer } from './player';
-import { kv, secret, PROVIDERS, prefs, setAudius, setLineBar, setLockLyrics, setProvider } from './store';
+import { kv, secret, PROVIDERS, prefs, setAudius, setLineBar, setLockLyrics, setProvider, setArtworkLookup } from './store';
 import { resetJf, search, type SourceId } from './sources';
 import { matchSong } from './importer';
 import { addToList, deleteList, isFav, newList, removeFromList, toggleFav, useUserData } from './userdata';
@@ -31,40 +32,101 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onSett
   onYours: () => void; onSettings: () => void; onOpenPlayer: () => void;
 }) {
   const p = usePlayer();
+  const featured = songs[0];
+  const quick = [
+    { title: 'Your library', sub: 'Saved music & playlists', glyph: '▤', action: onYours },
+    { title: 'Find something', sub: 'Search across sources', glyph: '⌕', action: onSearch },
+  ];
   return (
-    <View style={{ flex: 1 }}>
-      <View style={{ ...Pad, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, paddingBottom: 8 }}>
-        <Text style={{ fontFamily: mono, fontSize: 32, color: color.text, fontWeight: '700' }}>
-          dot<Text style={{ color: color.accent }}>.</Text>
-        </Text>
-        <View style={{ flexDirection: 'row' }}>
-          <Btn label="SEARCH" onPress={onSearch} />
-          <Btn label="YOURS" onPress={onYours} />
-          <Btn label="SETTINGS" onPress={onSettings} />
-        </View>
-      </View>
-      {denied ? <View style={Pad}><StatusLine s={{ kind: 'error', text: 'Allow music access, or no songs can show.' }} /></View>
-        : songs.length === 0 ? <View style={Pad}><Label>No songs found</Label></View> : null}
-      <View style={{ flex: 1 }}>
-        <FlatList data={songs} keyExtractor={s => s.id}
-          renderItem={({ item, index }) => (
-            <Row onPress={() => onPlay(index)}>
-              <Text numberOfLines={1} style={{ color: color.text, fontSize: 16 }}>{item.title}</Text>
-              <Label style={{ marginTop: 3 }}>{item.artist.toUpperCase()}</Label>
-            </Row>
-          )} />
-        <EasedFade at="top" h={12} />
-      </View>
-      {p.song ? (
-        <Row onPress={onOpenPlayer}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text numberOfLines={1} style={{ color: color.text, fontSize: 15 }}>{p.song.title}</Text>
-              <Label style={{ marginTop: 3 }}>{(p.cur || p.song.artist).toUpperCase()}</Label>
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
+      <FlatList data={songs} keyExtractor={s => s.id} showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: p.song ? 12 : 28 }}
+        ListHeaderComponent={
+          <View>
+            <View style={{ paddingHorizontal: GUTTER, paddingTop: 18, paddingBottom: 22 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ width: 27, height: 27, borderRadius: 9, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center', marginRight: 9 }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '900' }}>d</Text>
+                  </View>
+                  <Text style={{ fontFamily: mono, fontSize: 24, color: color.text, fontWeight: '900', letterSpacing: -1.5 }}>dot<Text style={{ color: color.accent }}>.</Text></Text>
+                </View>
+                <Pressable onPress={onSettings} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151314' }}>
+                  <Text style={{ color: color.text, fontSize: 17 }}>⚙</Text>
+                </Pressable>
+              </View>
+              <Text style={{ color: color.text, fontSize: 31, fontWeight: '900', letterSpacing: -1.1, marginTop: 27 }}>Your sound.</Text>
+              <Text style={{ color: color.dim, fontSize: 14, marginTop: 5 }}>A home for everything you listen to.</Text>
             </View>
-            <CircleBtn size={44} filled kind={p.playing ? 'pause' : 'play'} onPress={toggle} label={p.playing ? 'Pause' : 'Play'} />
+
+            <View style={{ paddingHorizontal: GUTTER }}>
+              <LinearGradient colors={['#3A171D', '#211417', '#171315']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, padding: 19, minHeight: 174, overflow: 'hidden', borderWidth: 1, borderColor: '#51252D' }}>
+                <View style={{ position: 'absolute', right: -22, top: -34, width: 160, height: 160, borderRadius: 80, borderWidth: 24, borderColor: 'rgba(215,25,45,0.16)' }} />
+                <View style={{ position: 'absolute', right: 28, top: 32, width: 12, height: 12, borderRadius: 6, backgroundColor: color.accent }} />
+                <Label tint="#F2A7AE" size={10}>MADE FOR YOUR MOMENT</Label>
+                <Text style={{ color: '#FFFFFF', fontSize: 24, lineHeight: 29, fontWeight: '900', letterSpacing: -0.6, marginTop: 13, maxWidth: 230 }}>
+                  {featured ? 'Pick up where you left off.' : 'Your next favourite starts here.'}
+                </Text>
+                <Text style={{ color: '#D2BFC1', fontSize: 12, marginTop: 6 }}>{songs.length ? `${songs.length} tracks ready on this device` : 'Bring your music together in one place.'}</Text>
+                <Pressable disabled={!featured} onPress={() => onPlay(0)} style={{ marginTop: 16, backgroundColor: '#F5F2F2', borderRadius: 30, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', opacity: featured ? 1 : 0.55 }}>
+                  <Text style={{ color: '#171314', fontWeight: '800', fontSize: 12 }}>{featured ? '▶   PLAY MUSIC' : 'ADD YOUR MUSIC'}</Text>
+                </Pressable>
+              </LinearGradient>
+            </View>
+
+            <View style={{ paddingHorizontal: GUTTER, marginTop: 25 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ color: color.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>Jump back in</Text>
+                <Label size={10}>{songs.length} TRACKS</Label>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                {quick.map((q, i) => (
+                  <Pressable key={q.title} onPress={q.action} style={{ flex: 1, minHeight: 88, borderRadius: 15, padding: 13, backgroundColor: i === 0 ? '#211A1C' : '#17191C', borderWidth: 1, borderColor: color.line }}>
+                    <Text style={{ color: i === 0 ? '#F17A86' : '#AAB9D4', fontSize: 21 }}>{q.glyph}</Text>
+                    <Text style={{ color: color.text, fontWeight: '800', fontSize: 12, marginTop: 8 }}>{q.title}</Text>
+                    <Text style={{ color: color.dim, fontSize: 10, marginTop: 3 }}>{q.sub}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={{ paddingHorizontal: GUTTER, marginTop: 27, marginBottom: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ color: color.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>On this device</Text>
+              <Pressable onPress={onSearch}><Label tint={color.accentText} size={10}>EXPLORE SOURCES  ↗</Label></Pressable>
+            </View>
+            {denied ? <View style={{ paddingHorizontal: GUTTER }}><StatusLine s={{ kind: 'error', text: 'Allow music access, or no songs can show.' }} /></View>
+              : songs.length === 0 ? <View style={{ paddingHorizontal: GUTTER, paddingVertical: 20, borderRadius: 15, marginHorizontal: GUTTER, marginTop: 8, backgroundColor: color.surface }}><Text style={{ color: color.text, fontSize: 14, fontWeight: '700' }}>No local tracks yet</Text><Text style={{ color: color.dim, fontSize: 12, marginTop: 5 }}>Music stored on your device will appear here.</Text></View> : null}
           </View>
-        </Row>
+        }
+        renderItem={({ item, index }) => (
+          <Pressable onPress={() => onPlay(index)} android_ripple={{ color: color.surface }} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: GUTTER }}>
+            <View style={{ width: 49, height: 49, borderRadius: 11, backgroundColor: '#21191B', alignItems: 'center', justifyContent: 'center', marginRight: 13, overflow: 'hidden' }}>
+              {item.art ? <Image source={{ uri: item.art }} style={{ width: 49, height: 49 }} /> : <LinearGradient colors={['#4A2028', '#21191B']} style={{ width: 49, height: 49, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#F2A7AE', fontSize: 21 }}>♫</Text></LinearGradient>}
+            </View>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text numberOfLines={1} style={{ color: color.text, fontSize: 14, fontWeight: '700' }}>{item.title}</Text>
+              <Text numberOfLines={1} style={{ color: color.dim, fontSize: 12, marginTop: 4 }}>{item.artist}</Text>
+            </View>
+            <Text style={{ color: color.dim, fontSize: 20 }}>···</Text>
+          </Pressable>
+        )}
+      />
+      {p.song ? (
+        <Pressable onPress={onOpenPlayer} style={{ marginHorizontal: 10, marginBottom: 8, padding: 10, borderRadius: 15, backgroundColor: '#21191B', borderWidth: 1, borderColor: '#503038' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ width: 42, height: 42, borderRadius: 9, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', marginRight: 11, overflow: 'hidden' }}>
+              {p.song.art ? <Image source={{ uri: p.song.art }} style={{ width: 42, height: 42 }} /> : <Text style={{ color: color.dim, fontSize: 17 }}>♫</Text>}
+            </View>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text numberOfLines={1} style={{ color: color.text, fontSize: 13, fontWeight: '800' }}>{p.song.title}</Text>
+              <Text numberOfLines={1} style={{ color: color.dim, fontSize: 11, marginTop: 3 }}>{p.cur || p.song.artist}</Text>
+            </View>
+            <Pressable onPress={e => { e.stopPropagation(); toggle(); }} hitSlop={12} accessibilityRole="button" accessibilityLabel={p.playing ? 'Pause' : 'Play'}>
+              <Text style={{ color: color.text, fontSize: 21, paddingHorizontal: 8 }}>{p.playing ? 'Ⅱ' : '▶'}</Text>
+            </Pressable>
+          </View>
+          <View style={{ height: 2, backgroundColor: '#51494B', marginTop: 9, borderRadius: 2 }}><View style={{ width: `${p.dur ? Math.min(100, p.pos / p.dur * 100) : 0}%`, height: 2, backgroundColor: color.accent }} /></View>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -422,6 +484,7 @@ export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, o
   const [ytKey, setYtKey] = useState('');
   const [audiusOn, setAudiusOn] = useState(prefs.audius);
   const [lineOn, setLineOn] = useState(prefs.lineBar);
+  const [artworkOn, setArtworkOn] = useState(prefs.artworkLookup);
   const [jmId, setJmId] = useState('');
   const [srvKind, setSrvKind] = useState('subsonic');
   const [srvUrl, setSrvUrl] = useState('');
@@ -445,6 +508,11 @@ export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, o
 
         <ToggleRow title="LINE PROGRESS BAR" desc="Use a solid line instead of dots on the player." value={lineOn}
           onChange={v => { setLineOn(v); void setLineBar(v); }} />
+        <Divider />
+
+        <View style={{ marginTop: 28, marginBottom: 4 }}><Label>ARTWORK & METADATA</Label></View>
+        <ToggleRow title="AUTOMATIC ARTWORK LOOKUP" desc="Fill missing album artwork using the public iTunes catalog, with MusicBrainz and Cover Art Archive as a fallback. This does not change audio sources." value={artworkOn}
+          onChange={v => { setArtworkOn(v); void setArtworkLookup(v); }} />
         <Divider />
 
         <View style={{ marginTop: 28, marginBottom: 4 }}><Label>LYRICS PROVIDERS</Label></View>

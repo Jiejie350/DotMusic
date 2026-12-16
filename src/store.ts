@@ -24,6 +24,7 @@ export const prefs = {
   lockLyrics: true,
   audius: true,
   lineBar: false,
+  artworkLookup: true,
   providers: { lrclib: true, netease: true, kugou: true } as Record<string, boolean>,
 };
 
@@ -31,6 +32,7 @@ export async function loadPrefs() {
   prefs.lockLyrics = (await kv.get('lock_lyrics')) !== '0';
   prefs.audius = (await kv.get('src_audius')) !== '0';
   prefs.lineBar = (await kv.get('line_bar')) === '1';
+  prefs.artworkLookup = (await kv.get('artwork_lookup')) !== '0';
   for (const p of PROVIDERS) prefs.providers[p.id] = (await kv.get('prov_' + p.id)) !== '0';
 }
 export async function setLockLyrics(v: boolean) {
@@ -54,3 +56,8 @@ export async function loadAlbums(): Promise<Album[]> {
   try { return JSON.parse((await kv.get('albums')) || '[]'); } catch { return []; }
 }
 export const saveAlbums = (a: Album[]) => kv.set('albums', JSON.stringify(a));
+
+export async function setArtworkLookup(v: boolean) {
+  prefs.artworkLookup = v;
+  await kv.set('artwork_lookup', v ? '1' : '0');
+}

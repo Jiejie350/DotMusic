@@ -1,22 +1,22 @@
 import { Easing } from 'react-native';
 
 // One hue for every shade: neutrals, dim text, lines, accent and shadows all sit at 357deg.
-const HUE = 357;
+const HUE = 0;
 export const hsl = (s: number, l: number, a = 1) => `hsla(${HUE}, ${s}%, ${l}%, ${a})`;
 
 export const color = {
-  bg: hsl(4, 2),
-  surface: hsl(4, 8),
-  line: hsl(4, 16),
-  dotOff: hsl(4, 28),
-  dim: hsl(4, 66),      // body-dim text, high enough contrast for 12px+
-  text: hsl(4, 96),
-  accent: hsl(80, 47),
-  accentText: hsl(85, 62),
+  bg: '#0A090A',
+  surface: '#191619',
+  line: '#332A2D',
+  dotOff: '#62595C',
+  dim: '#AAA2A4',      // body-dim text, high enough contrast for 12px+
+  text: '#F5F2F2',
+  accent: '#E1263D',
+  accentText: '#FF6576',
 };
 
 // Shadows are tinted with the same hue instead of pure black.
-export const glow = { shadowColor: hsl(90, 30), elevation: 12 };
+export const glow = { shadowColor: '#D7192D', elevation: 8 };
 
 export const GUTTER = 24;          // the single left edge everything aligns to
 export const MIN_TEXT = 12;        // nothing smaller, nothing lighter than regular weight
@@ -32,7 +32,7 @@ export function easedFade() {
   const locations: number[] = [];
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1);
-    colors.push(hsl(4, 2, +(1 - smooth(t)).toFixed(3)));
+    colors.push(`rgba(9,9,9,${+(1 - smooth(t)).toFixed(3)})`);
     locations.push(t);
   }
   return {
