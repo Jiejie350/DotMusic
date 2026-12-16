@@ -24,6 +24,7 @@
     },
     "plugins": [
       ["expo-audio", { "enableBackgroundPlayback": true }],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
       "expo-secure-store",
       "expo-web-browser"
     ]

@@ -9,10 +9,17 @@ import { playQueue } from './src/player';
 import { importFromText } from './src/importer';
 import * as Spotify from './src/spotify';
 import { kv } from './src/store';
-import { AlbumsScreen, DetailScreen, LibraryScreen, PlayerScreen, SettingsScreen } from './src/screens';
+import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, SettingsScreen, YoursScreen } from './src/screens';
+import { testServer } from './src/sources';
+import * as Clipboard from 'expo-clipboard';
+import { loadUserData, restore, snapshot } from './src/userdata';
 import type { Album, Song, Status } from './src/types';
 
-type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail';
+type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail' | 'search' | 'yours' | 'lyrics' | 'queue';
+const BACK: Record<Screen, Screen> = {
+  library: 'library', player: 'library', settings: 'library', search: 'library', yours: 'library',
+  albums: 'yours', detail: 'albums', lyrics: 'player', queue: 'player',
+};
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('library');
@@ -27,6 +34,7 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try { await loadPrefs(); } catch {}
+      try { await loadUserData(); } catch {}
       try { setAlbums(await loadAlbums()); } catch {}
       try { setSpConnected(await Spotify.connected()); } catch {}
       try {
@@ -38,7 +46,7 @@ export default function App() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen === 'library') return false;
-      setScreen(screen === 'detail' ? 'albums' : 'library');
+      setScreen(BACK[screen]);
       return true;
     });
     return () => sub.remove();
@@ -65,6 +73,22 @@ export default function App() {
     setStatus(err ? { kind: 'error', text: err } : { kind: 'ok', text: 'Spotify connected' });
   };
 
+  const exportBackup = async () => {
+    await Clipboard.setStringAsync(JSON.stringify({ app: 'dot', v: 1, ...snapshot(), albums }));
+    setStatus({ kind: 'ok', text: 'Backup copied. Paste it somewhere safe.' });
+  };
+  const restoreBackup = async () => {
+    try {
+      const d = JSON.parse(await Clipboard.getStringAsync());
+      if (d?.app !== 'dot') throw new Error('not a backup');
+      restore(d);
+      if (Array.isArray(d.albums)) { setAlbums(d.albums); await saveAlbums(d.albums); }
+      setStatus({ kind: 'ok', text: 'Backup restored' });
+    } catch {
+      setStatus({ kind: 'error', text: 'The clipboard does not hold a dot. backup. Copy one first.' });
+    }
+  };
+
   const album = albums.find(a => a.id === openId);
 
   return (
@@ -74,11 +98,20 @@ export default function App() {
         <View style={{ flex: 1 }}>
           {screen === 'library' && (
             <LibraryScreen songs={songs} denied={denied} onPlay={i => play(songs, i)}
-              onAlbums={() => setScreen('albums')} onSettings={() => setScreen('settings')} onOpenPlayer={() => setScreen('player')} />
+              onSearch={() => setScreen('search')} onYours={() => setScreen('yours')} onSettings={() => setScreen('settings')} onOpenPlayer={() => setScreen('player')} />
           )}
-          {screen === 'player' && <PlayerScreen onBack={() => setScreen('library')} />}
+          {screen === 'player' && <PlayerScreen onBack={() => setScreen('library')} onQueue={() => setScreen('queue')} onLyrics={() => setScreen('lyrics')} />}
+          {screen === 'lyrics' && <LyricsScreen onBack={() => setScreen('player')} />}
+          {screen === 'queue' && <QueueScreen onBack={() => setScreen('player')} />}
+          {screen === 'yours' && <YoursScreen onPlay={play} onAlbums={() => setScreen('albums')} onBack={() => setScreen('library')} />}
+          {screen === 'search' && <SearchScreen onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'settings' && (
-            <SettingsScreen spConnected={spConnected} status={status} onConnect={connect}
+            <SettingsScreen spConnected={spConnected} status={status} onConnect={connect} onExport={exportBackup} onRestore={restoreBackup}
+              onTestServer={async () => {
+                setStatus({ kind: 'busy', text: 'Testing server…' });
+                const err = await testServer();
+                setStatus(err ? { kind: 'error', text: err } : { kind: 'ok', text: 'Server connected' });
+              }}
               onDisconnect={async () => { await Spotify.disconnect(); setSpConnected(false); setMine([]); setStatus({ kind: 'ok', text: 'Spotify disconnected' }); }}
               onBack={() => setScreen('library')} />
           )}
@@ -89,7 +122,7 @@ export default function App() {
                 const m = await Spotify.myAlbums(); setMine(m);
                 setStatus(m.length ? { kind: 'ok', text: 'Tap an album to add it' } : { kind: 'error', text: 'No albums found. Reconnect Spotify in Settings.' });
               }}
-              onOpen={id => { setOpenId(id); setScreen('detail'); }} onBack={() => setScreen('library')} />
+              onOpen={id => { setOpenId(id); setScreen('detail'); }} onBack={() => setScreen('yours')} />
           )}
           {screen === 'detail' && album && (
             <DetailScreen album={album} songs={songs} onPlayLocal={play}

@@ -6,6 +6,7 @@ Minimal, Nothing-inspired local music player (React Native, Expo dev build, Andr
 - Synced lyrics from LRCLIB, NetEase and Kugou. Each provider can be switched off, and the player's
   LYRICS button picks a provider for a single song (AUTO, LRCLIB, NETEASE, KUGOU)
 - Settings > Lock screen lyrics: puts the current line on the lock screen media card
+- Search: Audius (no account), Jamendo (free Client ID), your own Navidrome/Subsonic or Jellyfin server, plus songs on the phone
 - Albums: paste a Spotify / YT Music album link; tracks are matched to songs on the phone
 - Spotify login uses your own free Client ID (redirect URI `dotmusic://callback`)
 - YT Music albums are read with your own YouTube Data API key (no account login exists)

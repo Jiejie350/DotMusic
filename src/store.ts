@@ -22,16 +22,28 @@ export const PROVIDERS = [
 /** In-memory copy so the player can read toggles on every tick without awaiting. */
 export const prefs = {
   lockLyrics: true,
+  audius: true,
+  lineBar: false,
   providers: { lrclib: true, netease: true, kugou: true } as Record<string, boolean>,
 };
 
 export async function loadPrefs() {
   prefs.lockLyrics = (await kv.get('lock_lyrics')) !== '0';
+  prefs.audius = (await kv.get('src_audius')) !== '0';
+  prefs.lineBar = (await kv.get('line_bar')) === '1';
   for (const p of PROVIDERS) prefs.providers[p.id] = (await kv.get('prov_' + p.id)) !== '0';
 }
 export async function setLockLyrics(v: boolean) {
   prefs.lockLyrics = v;
   await kv.set('lock_lyrics', v ? '1' : '0');
+}
+export async function setAudius(v: boolean) {
+  prefs.audius = v;
+  await kv.set('src_audius', v ? '1' : '0');
+}
+export async function setLineBar(v: boolean) {
+  prefs.lineBar = v;
+  await kv.set('line_bar', v ? '1' : '0');
 }
 export async function setProvider(id: string, v: boolean) {
   prefs.providers[id] = v;

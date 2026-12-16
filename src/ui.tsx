@@ -1,8 +1,8 @@
 import React, { ReactNode, useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Switch, Text, TextInput, View, ViewStyle } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { color, ease, easedFade, glow, GUTTER, MIN_TEXT, mono } from './theme';
+import { color, ease, easedFade, glow, GUTTER, hsl, MIN_TEXT, mono } from './theme';
 import type { Status } from './types';
 
 export function Label({ children, tint = color.dim, size = MIN_TEXT, style, lines = 1 }: {
@@ -33,10 +33,10 @@ export function Btn({ label, onPress, accent }: { label: string; onPress: () => 
   );
 }
 
-export function Row({ onPress, children }: { onPress: () => void; children: ReactNode }) {
+export function Row({ onPress, onLongPress, children }: { onPress: () => void; onLongPress?: () => void; children: ReactNode }) {
   const f = useFocus();
   return (
-    <Pressable onPress={onPress} {...f.props}
+    <Pressable onPress={onPress} onLongPress={onLongPress} {...f.props}
       style={[ring(f.focused, 0), { paddingVertical: 14, paddingHorizontal: GUTTER - 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line }]}>
       {children}
     </Pressable>
@@ -71,8 +71,8 @@ export function CircleBtn({ size, filled, kind, onPress, label }: {
   );
 }
 
-/** Dot-matrix progress bar. Tap or drag to seek. */
-export function DotBar({ progress, onSeek }: { progress: number; onSeek: (f: number) => void }) {
+/** Progress bar (dots, or a solid line when `line` is set). Tap or drag to seek. */
+export function DotBar({ progress, onSeek, line }: { progress: number; onSeek: (f: number) => void; line?: boolean }) {
   const [w, setW] = useState(1);
   const N = 36;
   const on = Math.floor(progress * N);
@@ -83,7 +83,11 @@ export function DotBar({ progress, onSeek }: { progress: number; onSeek: (f: num
       onResponderGrant={e => seek(e.nativeEvent.locationX)}
       onResponderMove={e => seek(e.nativeEvent.locationX)}
       style={{ height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      {Array.from({ length: N }, (_, i) => (
+      {line ? (
+        <View pointerEvents="none" style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: color.dotOff }}>
+          <View style={{ height: 4, borderRadius: 2, width: `${Math.min(100, progress * 100)}%`, backgroundColor: color.text }} />
+        </View>
+      ) : Array.from({ length: N }, (_, i) => (
         <View key={i} pointerEvents="none"
           style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i < on ? color.text : color.dotOff }} />
       ))}
@@ -147,11 +151,15 @@ export function Hang({ text, size, tint, bold }: { text: string; size: number; t
   );
 }
 
-export function Field({ value, hint, onChange }: { value: string; hint: string; onChange: (v: string) => void }) {
+export function Field({ value, hint, onChange, onSubmit, secure }: {
+  value: string; hint: string; onChange: (v: string) => void; onSubmit?: () => void; secure?: boolean;
+}) {
   const f = useFocus();
+  const single = !!onSubmit || !!secure;
   return (
     <TextInput value={value} onChangeText={onChange} placeholder={hint} placeholderTextColor={color.dim}
-      multiline autoCapitalize="none" autoCorrect={false} {...f.props}
+      multiline={!single} secureTextEntry={secure} returnKeyType={onSubmit ? 'search' : undefined}
+      onSubmitEditing={onSubmit} autoCapitalize="none" autoCorrect={false} {...f.props}
       style={{
         fontFamily: mono, fontSize: 14, color: color.text, maxHeight: 96, paddingVertical: 10, paddingHorizontal: 12,
         borderWidth: f.focused ? 2 : 1, borderColor: f.focused ? color.accentText : color.dotOff,
@@ -180,5 +188,21 @@ export function StatusLine({ s }: { s: Status }) {
     <Label tint={s.kind === 'error' ? color.accentText : color.text} lines={3} style={{ marginTop: 10, lineHeight: 18 }}>
       {lead ? `${lead} · ` : ''}{s.text}
     </Label>
+  );
+}
+
+/** Bottom sheet used for the lyrics source list and the playlist picker. */
+export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: hsl(4, 2, 0.6) }} onPress={onClose} />
+      <View style={{ backgroundColor: color.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: GUTTER, paddingBottom: 32, maxHeight: '75%' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <Label tint={color.text} size={14}>{title}</Label>
+          <Btn label="CLOSE" onPress={onClose} />
+        </View>
+        {children}
+      </View>
+    </Modal>
   );
 }

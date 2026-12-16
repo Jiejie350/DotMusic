@@ -1,15 +1,24 @@
 import { useSyncExternalStore } from 'react';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { kv, prefs, PROVIDERS } from './store';
-import { fetchLyrics, lineIndex, parseLrc, type LyricLine } from './lyrics';
+import { cachedIds, fetchFrom, lineIndex, parseLrc, type LyricLine } from './lyrics';
+import { addHistory } from './userdata';
 import type { Song } from './types';
 
 export type PState = {
   song: Song | null; playing: boolean; pos: number; dur: number;
-  prev: string; cur: string; next: string; source: string;
+  prev: string; cur: string; next: string;
+  lines: LyricLine[]; idx: number;
+  source: string;                                   // 'auto' or the provider chosen for this song
+  active: string;                                   // provider that supplied the lyrics on screen
+  lyr: Record<string, 'busy' | 'found' | 'none'>;   // status of each provider for this song
+  queue: Song[]; qi: number; sleepAt: number;
 };
 
-let state: PState = { song: null, playing: false, pos: 0, dur: 0, prev: '', cur: '', next: '', source: 'auto' };
+let state: PState = {
+  song: null, playing: false, pos: 0, dur: 0, prev: '', cur: '', next: '', lines: [], idx: -1,
+  source: 'auto', active: '', lyr: {}, queue: [], qi: 0, sleepAt: 0,
+};
 const subs = new Set<() => void>();
 const emit = (p: Partial<PState>) => { state = { ...state, ...p }; subs.forEach(f => f()); };
 export const usePlayer = () =>
@@ -21,6 +30,8 @@ let queue: Song[] = [];
 let qi = 0;
 let lines: LyricLine[] = [];
 let lockArtist = '';
+let sleepStep = 0;
+let sleepTimer: ReturnType<typeof setTimeout> | null = null;
 
 function init() {
   if (!ready) {
@@ -33,6 +44,11 @@ function init() {
   return ready;
 }
 
+const meta = (song: Song, artist: string) => ({
+  title: song.title, artist, albumTitle: song.album,
+  ...(song.art && song.art.startsWith('http') ? { artworkUrl: song.art } : {}),
+});
+
 /**
  * The lock screen card shows title + artist. With "Lock screen lyrics" on, the artist field
  * carries the current lyric line; with it off (or no lyrics) it shows the real artist.
@@ -43,7 +59,7 @@ export function syncLock(cur = state.cur) {
   const want = prefs.lockLyrics && cur ? cur : song.artist;
   if (want === lockArtist) return;
   lockArtist = want;
-  try { player.updateLockScreenMetadata({ title: song.title, artist: want, albumTitle: song.album }); } catch { /* ignore */ }
+  try { player.updateLockScreenMetadata(meta(song, want)); } catch { /* ignore */ }
 }
 
 function onStatus(s: any) {
@@ -51,7 +67,7 @@ function onStatus(s: any) {
   const i = lineIndex(lines, pos + 300);
   const cur = i >= 0 ? lines[i].text || '♪' : '';
   emit({
-    playing: !!s.playing, pos, dur: (s.duration ?? 0) * 1000,
+    playing: !!s.playing, pos, dur: (s.duration ?? 0) * 1000 || state.dur, idx: i,
     prev: i > 0 ? lines[i - 1].text : '',
     cur,
     next: i + 1 < lines.length ? lines[i + 1].text : '',
@@ -60,9 +76,24 @@ function onStatus(s: any) {
   if (s.didJustFinish) void skip(1);
 }
 
-async function loadLyrics(song: Song, source: string) {
-  const raw = await fetchLyrics(song, source);
-  if (state.song?.id === song.id) lines = parseLrc(raw);
+/** Walk the providers (or just the chosen one), updating each provider's status as it goes. */
+async function startLyrics(song: Song, source: string, retry: boolean) {
+  const lyr: PState['lyr'] = { ...state.lyr };
+  (await cachedIds(song)).forEach(id => { lyr[id] = 'found'; });
+  emit({ lyr });
+  const ids = source === 'auto' ? PROVIDERS.map(p => p.id).filter(id => prefs.providers[id]) : [source];
+  for (const id of ids) {
+    if (state.song?.id !== song.id) return;
+    emit({ lyr: { ...state.lyr, [id]: 'busy' } });
+    const raw = await fetchFrom(song, id, retry);
+    if (state.song?.id !== song.id) return;
+    emit({ lyr: { ...state.lyr, [id]: raw ? 'found' : 'none' } });
+    if (raw) {
+      lines = parseLrc(raw);
+      emit({ active: id, lines });
+      return;
+    }
+  }
 }
 
 async function load(i: number) {
@@ -73,11 +104,15 @@ async function load(i: number) {
   lines = [];
   lockArtist = song.artist;
   const source = (await kv.get('src:' + song.id)) || 'auto';
-  emit({ song, pos: 0, dur: song.durationMs, prev: '', cur: '', next: '', source, playing: true });
+  emit({
+    song, queue, qi, pos: 0, dur: song.durationMs, prev: '', cur: '', next: '', lines: [], idx: -1,
+    source, active: '', lyr: {}, playing: true,
+  });
+  addHistory(song);
   player.replace({ uri: song.uri });
-  player.setActiveForLockScreen(true, { title: song.title, artist: song.artist, albumTitle: song.album });
+  player.setActiveForLockScreen(true, meta(song, song.artist));
   player.play();
-  void loadLyrics(song, source);
+  void startLyrics(song, source, false);
 }
 
 export async function playQueue(songs: Song[], index: number) {
@@ -85,18 +120,28 @@ export async function playQueue(songs: Song[], index: number) {
   await load(index);
 }
 export const skip = (d: number) => load(qi + d);
+export const jumpTo = (i: number) => load(i);
 export const toggle = () => { if (!player) return; if (state.playing) player.pause(); else player.play(); };
 export const seek = (frac: number) => { void player?.seekTo((frac * state.dur) / 1000); };
+export const seekMs = (ms: number) => { void player?.seekTo(ms / 1000); };
 
-/** Per-song lyrics source: auto, or one provider. Remembered for that song. */
-export async function cycleSource() {
+/** Pick where this song's lyrics come from. Remembered per song. retry skips the saved copy. */
+export async function chooseSource(id: string, retry: boolean) {
   const song = state.song;
   if (!song) return;
-  const order = ['auto', ...PROVIDERS.map(p => p.id)];
-  const next = order[(order.indexOf(state.source) + 1) % order.length];
-  await kv.set('src:' + song.id, next);
+  await kv.set('src:' + song.id, id);
   lines = [];
-  emit({ source: next, prev: '', cur: '', next: '' });
+  emit({ source: id, active: '', lines: [], idx: -1, prev: '', cur: '', next: '' });
   syncLock('');
-  void loadLyrics(song, next);
+  void startLyrics(song, id, retry);
+}
+
+export function cycleSleep() {
+  const steps = [0, 15, 30, 60];
+  sleepStep = (sleepStep + 1) % steps.length;
+  if (sleepTimer) clearTimeout(sleepTimer);
+  const mins = steps[sleepStep];
+  if (!mins) { emit({ sleepAt: 0 }); return; }
+  emit({ sleepAt: Date.now() + mins * 60000 });
+  sleepTimer = setTimeout(() => { player?.pause(); sleepStep = 0; emit({ sleepAt: 0 }); }, mins * 60000);
 }

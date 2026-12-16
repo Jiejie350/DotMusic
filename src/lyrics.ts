@@ -88,18 +88,22 @@ const providers: Record<string, (q: Q) => Promise<string>> = {
   },
 };
 
-/** source: 'auto' walks the enabled providers in order; otherwise only that provider is asked. */
-export async function fetchLyrics(song: Song, source: string): Promise<string> {
-  const q: Q = { title: song.title, artist: song.artist, album: song.album, sec: Math.round(song.durationMs / 1000) };
-  const ids = source === 'auto' ? PROVIDERS.map(p => p.id).filter(id => prefs.providers[id]) : [source];
-  for (const id of ids) {
-    const key = `lrc:${song.id}:${id}`;
-    const cached = await kv.get(key);
-    if (cached) return cached;
-    try {
-      const raw = await providers[id](q);
-      if (raw && parseLrc(raw).length) { await kv.set(key, raw); return raw; }
-    } catch { /* try the next provider */ }
-  }
+const qOf = (song: Song): Q => ({ title: song.title, artist: song.artist, album: song.album, sec: Math.round(song.durationMs / 1000) });
+
+/** Ask one provider. Results are kept on the phone; force skips the saved copy (used by retry). */
+export async function fetchFrom(song: Song, id: string, force = false): Promise<string> {
+  const key = `lrc:${song.id}:${id}`;
+  if (!force) { const saved = await kv.get(key); if (saved) return saved; }
+  try {
+    const raw = await providers[id](qOf(song));
+    if (raw && parseLrc(raw).length) { await kv.set(key, raw); return raw; }
+  } catch { /* nothing from this provider */ }
   return '';
+}
+
+/** Providers that already have lyrics saved for this song. */
+export async function cachedIds(song: Song): Promise<string[]> {
+  const out: string[] = [];
+  for (const p of PROVIDERS) if (await kv.get(`lrc:${song.id}:${p.id}`)) out.push(p.id);
+  return out;
 }
