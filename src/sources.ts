@@ -162,5 +162,7 @@ export async function search(query: string, source: SourceId): Promise<{ songs: 
   }
   await Promise.all(jobs);
   const songs = mix(lists);
-  return { songs: prefs.artworkLookup ? await enrichSongs(songs) : songs, notes };
+  // Artist identification runs independently from the artwork preference.
+  // The catalog lookup only changes display metadata; original audio URLs remain intact.
+  return { songs: await enrichSongs(songs, prefs.artworkLookup), notes };
 }

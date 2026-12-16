@@ -98,7 +98,7 @@ export default function App() {
         <View style={{ flex: 1 }}>
           {screen === 'library' && (
             <LibraryScreen songs={songs} denied={denied} onPlay={i => play(songs, i)}
-              onSearch={() => setScreen('search')} onYours={() => setScreen('yours')} onSettings={() => setScreen('settings')} onOpenPlayer={() => setScreen('player')} />
+              onSearch={() => setScreen('search')} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
           )}
           {screen === 'player' && <PlayerScreen onBack={() => setScreen('library')} onQueue={() => setScreen('queue')} onLyrics={() => setScreen('lyrics')} />}
           {screen === 'lyrics' && <LyricsScreen onBack={() => setScreen('player')} />}
@@ -113,7 +113,7 @@ export default function App() {
                 setStatus(err ? { kind: 'error', text: err } : { kind: 'ok', text: 'Server connected' });
               }}
               onDisconnect={async () => { await Spotify.disconnect(); setSpConnected(false); setMine([]); setStatus({ kind: 'ok', text: 'Spotify disconnected' }); }}
-              onBack={() => setScreen('library')} />
+              />
           )}
           {screen === 'albums' && (
             <AlbumsScreen albums={albums} status={status} mine={mine} spConnected={spConnected} onImport={doImport}
@@ -130,17 +130,17 @@ export default function App() {
               onBack={() => setScreen('albums')} onError={t => setStatus({ kind: 'error', text: t })} />
           )}
           {(['library', 'search', 'yours', 'settings'].includes(screen)) && (
-            <View style={{ flexDirection: 'row', paddingTop: 9, paddingBottom: 8, paddingHorizontal: 10, backgroundColor: '#0D0C0D', borderTopWidth: 1, borderTopColor: '#292426' }}>
+            <View style={{ flexDirection: 'row', paddingTop: 3, paddingBottom: 3, paddingHorizontal: 10, backgroundColor: '#0D0C0D', borderTopWidth: 1, borderTopColor: '#292426' }}>
               {([
                 ['library', '⌂', 'Home'], ['search', '⌕', 'Search'], ['yours', '▤', 'Library'], ['settings', '⚙', 'Settings'],
               ] as const).map(([target, glyph, label]) => {
                 const active = screen === target;
                 return <Pressable key={target} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => setScreen(target)}
-                  style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 }}>
-                  <View style={{ minWidth: 54, height: 31, paddingHorizontal: 13, borderRadius: 18, backgroundColor: active ? '#382025' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ color: active ? '#FF6675' : '#898286', fontSize: 21, fontWeight: active ? '800' : '400' }}>{glyph}</Text>
+                  style={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingVertical: 1 }}>
+                  <View style={{ minWidth: 42, height: 23, paddingHorizontal: 10, borderRadius: 18, backgroundColor: active ? '#382025' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: active ? '#FF6675' : '#898286', fontSize: 18, fontWeight: active ? '800' : '400' }}>{glyph}</Text>
                   </View>
-                  <Text style={{ color: active ? '#F5F2F2' : '#898286', fontSize: 10, marginTop: 4, fontWeight: active ? '800' : '600' }}>{label}</Text>
+                  <Text style={{ color: active ? '#F5F2F2' : '#898286', fontSize: 9, marginTop: 1, fontWeight: active ? '800' : '600' }}>{label}</Text>
                 </Pressable>;
               })}
             </View>

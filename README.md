@@ -53,3 +53,11 @@ Deezer, Apple Music, Last.fm, Spotify, YouTube Music, BetterLyrics, SimpMusic, U
 - Refreshed the home library with clearer hierarchy, cleaner track rows, and a compact mini-player.
 - Updated the palette to a restrained Nothing-inspired black, white, and signal-red theme.
 - The interface borrows familiar music-player patterns without copying Spotify or Obsidian branding.
+
+## Search metadata upgrade (1.3.2)
+
+- Search results now try to identify the actual recording artist using an exact-title iTunes catalog match, rather than always treating an Audius uploader profile as the artist.
+- Matching considers track duration and avoids replacing known artists from other sources when the catalog match disagrees.
+- Search rows show artist, album (when available), and the original provider.
+- Metadata lookup is independent of the artwork toggle; disabling artwork lookup still allows artist identification.
+- The original provider ID, audio URL, and playback source are preserved. Catalog matching changes display metadata only, and unmatched tracks remain playable with their original metadata.

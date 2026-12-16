@@ -27,9 +27,9 @@ export function Header({ left, children }: { left: string; children?: React.Reac
   );
 }
 
-export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onSettings, onOpenPlayer }: {
+export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpenPlayer }: {
   songs: Song[]; denied: boolean; onPlay: (i: number) => void; onSearch: () => void;
-  onYours: () => void; onSettings: () => void; onOpenPlayer: () => void;
+  onYours: () => void; onOpenPlayer: () => void;
 }) {
   const p = usePlayer();
   const featured = songs[0];
@@ -51,9 +51,6 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onSett
                   </View>
                   <Text style={{ fontFamily: mono, fontSize: 24, color: color.text, fontWeight: '900', letterSpacing: -1.5 }}>dot<Text style={{ color: color.accent }}>.</Text></Text>
                 </View>
-                <Pressable onPress={onSettings} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151314' }}>
-                  <Text style={{ color: color.text, fontSize: 17 }}>⚙</Text>
-                </Pressable>
               </View>
               <Text style={{ color: color.text, fontSize: 31, fontWeight: '900', letterSpacing: -1.1, marginTop: 27 }}>Your sound.</Text>
               <Text style={{ color: color.dim, fontSize: 14, marginTop: 5 }}>A home for everything you listen to.</Text>
@@ -467,16 +464,16 @@ export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: num
         renderItem={({ item, index }) => (
           <Row onPress={() => onPlay(songs, index)}>
             <Text numberOfLines={1} style={{ color: color.text, fontSize: 16 }}>{item.title}</Text>
-            <Label style={{ marginTop: 3 }}>{`${item.artist} · ${item.source ?? ''}`.toUpperCase()}</Label>
+            <Label style={{ marginTop: 3 }}>{`${item.artist}${item.album ? ` · ${item.album}` : ''} · ${item.source ?? ''}`.toUpperCase()}</Label>
           </Row>
         )} />
     </View>
   );
 }
 
-export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, onTestServer, onExport, onRestore, onBack }: {
+export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, onTestServer, onExport, onRestore }: {
   spConnected: boolean; status: Status; onConnect: () => void; onDisconnect: () => void; onTestServer: () => void;
-  onExport: () => void; onRestore: () => void; onBack: () => void;
+  onExport: () => void; onRestore: () => void;
 }) {
   const [lock, setLock] = useState(prefs.lockLyrics);
   const [prov, setProv] = useState({ ...prefs.providers });
@@ -499,7 +496,7 @@ export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, o
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={Pad}>
-        <View style={{ flexDirection: 'row', paddingTop: 12 }}><Btn label="BACK" onPress={onBack} /></View>
+        <View style={{ paddingTop: 12 }} />
         <Title>settings</Title>
         <Divider />
         <ToggleRow title="LOCK SCREEN LYRICS" desc="Shows the current line on the lock screen media card while a song plays." value={lock}
