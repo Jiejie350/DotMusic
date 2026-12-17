@@ -2,6 +2,25 @@ import * as Crypto from 'expo-crypto';
 import { kv, secret, prefs } from './store';
 import type { Song } from './types';
 import { enrichSongs } from './enrichment';
+import DotYoutube from '../modules/dot-youtube';
+
+// ---- YouTube Music (unofficial, via NewPipeExtractor) ----
+const junk = /\b(cover|remix|karaoke|sped up|slowed|reverb|nightcore|8d)\b/i;
+export async function ytmusic(query: string): Promise<Song[] | null> {
+  if (!DotYoutube) return null;
+  if (!query) return [];
+  try {
+    const hits = await DotYoutube.search(query);
+    const wantsJunk = junk.test(query);
+    const rank = (t: string) => (!wantsJunk && junk.test(t) ? 1 : 0);
+    return hits
+      .sort((a, b) => rank(a.title) - rank(b.title))
+      .map((t): Song => ({
+        id: 'ytm:' + t.url, title: t.title, artist: t.artist.replace(/ - Topic$/, ''), album: '',
+        durationMs: t.durationMs, uri: t.url, source: 'YT MUSIC', art: t.art || undefined,
+      }));
+  } catch { return null; }
+}
 
 const APP = 'DotMusic';
 const enc = encodeURIComponent;
@@ -43,6 +62,28 @@ export async function jamendo(query: string): Promise<Song[]> {
       id: 'jamendo:' + t.id, title: t.name, artist: t.artist_name ?? '', album: t.album_name ?? '',
       durationMs: (t.duration ?? 0) * 1000, uri: t.audio, source: 'JAMENDO', art: t.image,
     }));
+}
+
+// ---- Funkwhale: public federated music servers (instance URL required) ----
+export async function funkwhale(query: string): Promise<Song[]> {
+  const base = (await kv.get('fw_url')).trim().replace(/\/+$/, '');
+  if (!base) return [];
+  const url = `${base}/api/v1/tracks/?page_size=25${query ? `&q=${enc(query)}` : '&ordering=-creation_date'}`;
+  const r = await j(url);
+  const tracks = Array.isArray(r?.results) ? r.results : [];
+  return tracks.filter((t: any) => t.is_playable !== false && (t.listen_url || t.uploads?.some((u: any) => u.listen_url)))
+    .map((t: any): Song => {
+      const listen = t.listen_url || t.uploads?.find((u: any) => u.listen_url)?.listen_url;
+      const artist = typeof t.artist === 'string' ? t.artist : t.artist?.name ?? t.album?.artist?.name ?? '';
+      const album = typeof t.album === 'string' ? t.album : t.album?.title ?? '';
+      const cover = t.cover?.urls?.medium_square_crop || t.cover?.urls?.original || t.album?.cover?.urls?.medium_square_crop || '';
+      return {
+        id: 'funkwhale:' + (t.id ?? t.uuid ?? listen), title: t.title ?? t.name ?? 'Unknown title', artist,
+        album, durationMs: Math.round((t.duration ?? 0) * 1000),
+        uri: /^https?:\/\//i.test(listen) ? listen : `${base}${listen.startsWith('/') ? '' : '/'}${listen}`,
+        source: 'FUNKWHALE', art: cover ? (/^https?:\/\//i.test(cover) ? cover : `${base}${cover.startsWith('/') ? '' : '/'}${cover}`) : undefined,
+      };
+    });
 }
 
 // ---- Your own server: Subsonic API (Navidrome, Airsonic, Gonic...) or Jellyfin ----
@@ -127,7 +168,7 @@ export async function testServer(): Promise<string> {
 }
 
 // ---- Search across everything ----
-export type SourceId = 'all' | 'audius' | 'jamendo' | 'server';
+export type SourceId = 'all' | 'ytmusic' | 'audius' | 'jamendo' | 'funkwhale' | 'server';
 
 const mix = (lists: Song[][]) => {
   const out: Song[] = [];
@@ -138,9 +179,17 @@ const mix = (lists: Song[][]) => {
 export async function search(query: string, source: SourceId): Promise<{ songs: Song[]; notes: string[] }> {
   const want = (id: SourceId) => source === 'all' || source === id;
   const notes: string[] = [];
-  const lists: Song[][] = [[], [], []];
+  const lists: Song[][] = [[], [], [], []];
+  let yt: Song[] = [];
   const jobs: Promise<void>[] = [];
 
+  if (want('ytmusic')) {
+    if (!query) { if (source === 'ytmusic') notes.push('Type a song or artist to search YouTube Music.'); }
+    else jobs.push(ytmusic(query).then(l => {
+      if (l === null) notes.push('YouTube Music is unavailable right now.');
+      else { yt = l; if (!l.length) notes.push('YouTube Music returned nothing.'); }
+    }));
+  }
   if (want('audius')) {
     if (prefs.audius) jobs.push(audius(query).then(l => { lists[0] = l; if (!l.length) notes.push('Audius returned nothing.'); }));
     else if (source === 'audius') notes.push('Audius is switched off in Settings.');
@@ -152,17 +201,25 @@ export async function search(query: string, source: SourceId): Promise<{ songs: 
       if (!lists[1].length) notes.push('Jamendo returned nothing.');
     })());
   }
+  if (want('funkwhale')) {
+    jobs.push((async () => {
+      if (!(await kv.get('fw_url')).trim()) { if (source === 'funkwhale') notes.push('Add a public Funkwhale instance URL in Settings.'); return; }
+      lists[2] = await funkwhale(query);
+      if (!lists[2].length) notes.push('Funkwhale returned no playable tracks.');
+    })());
+  }
   if (want('server')) {
     jobs.push((async () => {
       const s = await server();
       if (!s) { if (source === 'server') notes.push('Add your server in Settings.'); return; }
       const l = await serverSearch(s, query);
-      if (l === null) notes.push('Could not reach your server. Check Settings.'); else lists[2] = l;
+      if (l === null) notes.push('Could not reach your server. Check Settings.'); else lists[3] = l;
     })());
   }
   await Promise.all(jobs);
   const songs = mix(lists);
   // Artist identification runs independently from the artwork preference.
   // The catalog lookup only changes display metadata; original audio URLs remain intact.
-  return { songs: await enrichSongs(songs, prefs.artworkLookup), notes };
+  // YouTube Music first (already has correct artists); the other sources follow as backup.
+  return { songs: [...yt, ...await enrichSongs(songs, prefs.artworkLookup)], notes: yt.length ? [] : notes };
 }

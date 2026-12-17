@@ -27,8 +27,10 @@ export function Btn({ label, onPress, accent }: { label: string; onPress: () => 
   const f = useFocus();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8} {...f.props}
-      style={[ring(f.focused, 4), { paddingVertical: 10, paddingHorizontal: 6 }]}>
-      <Label tint={accent ? color.accentText : color.text}>{label}</Label>
+      style={{ paddingVertical: 9, paddingHorizontal: 14, marginRight: 8, marginVertical: 3, borderRadius: 30,
+        backgroundColor: accent ? '#211A1C' : color.surface,
+        borderWidth: f.focused ? 2 : 1, borderColor: f.focused || accent ? color.accentText : color.line }}>
+      <Label tint={accent ? color.accentText : color.text} style={{ fontFamily: undefined, fontWeight: '800', letterSpacing: 0.5 }}>{label}</Label>
     </Pressable>
   );
 }
@@ -37,7 +39,9 @@ export function Row({ onPress, onLongPress, children }: { onPress: () => void; o
   const f = useFocus();
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} {...f.props}
-      style={[ring(f.focused, 0), { paddingVertical: 14, paddingHorizontal: GUTTER - 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line }]}>
+      android_ripple={{ color: color.line }}
+      style={{ paddingVertical: 12, paddingHorizontal: 14, marginHorizontal: GUTTER, marginTop: 8, borderRadius: 15, backgroundColor: color.surface,
+        borderWidth: f.focused ? 2 : 1, borderColor: f.focused ? color.accentText : color.line }}>
       {children}
     </Pressable>
   );
@@ -142,7 +146,7 @@ const OPEN_QUOTES = ['"', '“', '‘', "'", '«', '„'];
 export function Hang({ text, size, tint, bold }: { text: string; size: number; tint: string; bold?: boolean }) {
   if (!text) return <View style={{ height: size * 1.4 }} />;
   const q = OPEN_QUOTES.includes(text[0]) ? text[0] : '';
-  const st = { fontFamily: mono, fontSize: size, lineHeight: size * 1.4, color: tint, fontWeight: bold ? ('700' as const) : ('400' as const) };
+  const st = { letterSpacing: -0.3, fontSize: size, lineHeight: size * 1.4, color: tint, fontWeight: bold ? ('700' as const) : ('400' as const) };
   return (
     <View>
       {q ? <Text style={[st, { position: 'absolute', left: -size * 0.55 }]}>{q}</Text> : null}
@@ -161,8 +165,9 @@ export function Field({ value, hint, onChange, onSubmit, secure }: {
       multiline={!single} secureTextEntry={secure} returnKeyType={onSubmit ? 'search' : undefined}
       onSubmitEditing={onSubmit} autoCapitalize="none" autoCorrect={false} {...f.props}
       style={{
-        fontFamily: mono, fontSize: 14, color: color.text, maxHeight: 96, paddingVertical: 10, paddingHorizontal: 12,
-        borderWidth: f.focused ? 2 : 1, borderColor: f.focused ? color.accentText : color.dotOff,
+        fontSize: 14, color: color.text, maxHeight: 96, paddingVertical: 12, paddingHorizontal: 15,
+        borderRadius: 15, backgroundColor: color.surface,
+        borderWidth: f.focused ? 2 : 1, borderColor: f.focused ? color.accentText : color.line,
       }} />
   );
 }
@@ -171,11 +176,11 @@ export function ToggleRow({ title, desc, value, onChange }: { title: string; des
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16 }}>
       <View style={{ flex: 1, paddingRight: 16 }}>
-        <Label tint={color.text} size={13}>{title}</Label>
+        <Label tint={color.text} size={13} lines={2} style={{ fontFamily: undefined, fontWeight: '800', letterSpacing: 0.3 }}>{title}</Label>
         {desc ? <Text style={{ color: color.dim, fontSize: 14, marginTop: 6 }}>{desc}</Text> : null}
       </View>
       <Switch value={value} onValueChange={onChange} accessibilityLabel={title}
-        trackColor={{ false: color.surface, true: color.text }} thumbColor={value ? color.bg : color.dim} />
+        trackColor={{ false: color.line, true: color.accent }} thumbColor={value ? color.text : color.dim} />
     </View>
   );
 }

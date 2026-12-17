@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Animated, FlatList, Image, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
 import { color, GUTTER, mono } from './theme';
+import { Decrypt } from './motion';
 import { Btn, CircleBtn, CrossFade, DotBar, EasedFade, Field, Hang, Label, Row, Sheet, StatusLine, ToggleRow } from './ui';
 import { chooseSource, cycleSleep, jumpTo, seek, seekMs, skip, syncLock, toggle, usePlayer } from './player';
 import { kv, secret, PROVIDERS, prefs, setAudius, setLineBar, setLockLyrics, setProvider, setArtworkLookup } from './store';
@@ -13,10 +14,12 @@ import type { Album, Song, Status } from './types';
 
 const fmt = (ms: number) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const Title = ({ children }: { children: string }) => (
-  <Text style={{ fontFamily: mono, fontSize: 32, color: color.text, fontWeight: '700', marginTop: 8, marginBottom: 20 }}>{children}</Text>
+  <Decrypt dot text={children} style={{ fontSize: 31, color: color.text, fontWeight: '900', letterSpacing: -1.1, marginTop: 18, marginBottom: 20 }} />
 );
 const Pad = { paddingHorizontal: GUTTER } as const;
-const Divider = () => <View style={{ height: 1, backgroundColor: color.line }} />;
+const confirmDelete = (what: string, run: () => void) =>
+  Alert.alert(`Delete ${what}?`, "This can't be undone.", [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: run }]);
+const Divider = () => <View style={{ height: 1, backgroundColor: color.line, opacity: 0.6 }} />;
 
 export function Header({ left, children }: { left: string; children?: React.ReactNode }) {
   return (
@@ -33,17 +36,21 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
 }) {
   const p = usePlayer();
   const featured = songs[0];
+  const y = useRef(new Animated.Value(0)).current;
   const quick = [
     { title: 'Your library', sub: 'Saved music & playlists', glyph: '▤', action: onYours },
     { title: 'Find something', sub: 'Search across sources', glyph: '⌕', action: onSearch },
   ];
   return (
-    <View style={{ flex: 1, backgroundColor: color.bg }}>
-      <FlatList data={songs} keyExtractor={s => s.id} showsVerticalScrollIndicator={false}
+    <View style={{ flex: 1 }}>
+      <Animated.FlatList data={songs}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true })} scrollEventThrottle={16} keyExtractor={s => s.id} showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: p.song ? 12 : 28 }}
         ListHeaderComponent={
           <View>
-            <View style={{ paddingHorizontal: GUTTER, paddingTop: 18, paddingBottom: 22 }}>
+            <Animated.View style={{ paddingHorizontal: GUTTER, paddingTop: 18, paddingBottom: 22,
+              opacity: y.interpolate({ inputRange: [0, 140], outputRange: [1, 0], extrapolate: 'clamp' }),
+              transform: [{ translateY: y.interpolate({ inputRange: [0, 140], outputRange: [0, 45], extrapolate: 'clamp' }) }] }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <View style={{ width: 27, height: 27, borderRadius: 9, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center', marginRight: 9 }}>
@@ -52,21 +59,21 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
                   <Text style={{ fontFamily: mono, fontSize: 24, color: color.text, fontWeight: '900', letterSpacing: -1.5 }}>dot<Text style={{ color: color.accent }}>.</Text></Text>
                 </View>
               </View>
-              <Text style={{ color: color.text, fontSize: 31, fontWeight: '900', letterSpacing: -1.1, marginTop: 27 }}>Your sound.</Text>
+              <Decrypt dot text="Your sound" style={{ color: color.text, fontSize: 31, fontWeight: '900', letterSpacing: -1.1, marginTop: 27 }} />
               <Text style={{ color: color.dim, fontSize: 14, marginTop: 5 }}>A home for everything you listen to.</Text>
-            </View>
+            </Animated.View>
 
             <View style={{ paddingHorizontal: GUTTER }}>
-              <LinearGradient colors={['#3A171D', '#211417', '#171315']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, padding: 19, minHeight: 174, overflow: 'hidden', borderWidth: 1, borderColor: '#51252D' }}>
-                <View style={{ position: 'absolute', right: -22, top: -34, width: 160, height: 160, borderRadius: 80, borderWidth: 24, borderColor: 'rgba(215,25,45,0.16)' }} />
+              <LinearGradient colors={['#292929', '#171717', '#090909']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, padding: 19, minHeight: 174, overflow: 'hidden', borderWidth: 1, borderColor: '#3A3A3A' }}>
+                <View style={{ position: 'absolute', right: -22, top: -34, width: 160, height: 160, borderRadius: 80, borderWidth: 24, borderColor: 'rgba(215,25,32,0.12)' }} />
                 <View style={{ position: 'absolute', right: 28, top: 32, width: 12, height: 12, borderRadius: 6, backgroundColor: color.accent }} />
-                <Label tint="#F2A7AE" size={10}>MADE FOR YOUR MOMENT</Label>
+                <Label tint="#F5F5F5" size={10}>MADE FOR YOUR MOMENT</Label>
                 <Text style={{ color: '#FFFFFF', fontSize: 24, lineHeight: 29, fontWeight: '900', letterSpacing: -0.6, marginTop: 13, maxWidth: 230 }}>
                   {featured ? 'Pick up where you left off.' : 'Your next favourite starts here.'}
                 </Text>
-                <Text style={{ color: '#D2BFC1', fontSize: 12, marginTop: 6 }}>{songs.length ? `${songs.length} tracks ready on this device` : 'Bring your music together in one place.'}</Text>
+                <Text style={{ color: '#BDBDBD', fontSize: 12, marginTop: 6 }}>{songs.length ? `${songs.length} tracks ready on this device` : 'Bring your music together in one place.'}</Text>
                 <Pressable disabled={!featured} onPress={() => onPlay(0)} style={{ marginTop: 16, backgroundColor: '#F5F2F2', borderRadius: 30, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', opacity: featured ? 1 : 0.55 }}>
-                  <Text style={{ color: '#171314', fontWeight: '800', fontSize: 12 }}>{featured ? '▶   PLAY MUSIC' : 'ADD YOUR MUSIC'}</Text>
+                  <Text style={{ color: '#080808', fontWeight: '800', fontSize: 12 }}>{featured ? '▶   PLAY MUSIC' : 'ADD YOUR MUSIC'}</Text>
                 </Pressable>
               </LinearGradient>
             </View>
@@ -79,7 +86,7 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 {quick.map((q, i) => (
                   <Pressable key={q.title} onPress={q.action} style={{ flex: 1, minHeight: 88, borderRadius: 15, padding: 13, backgroundColor: i === 0 ? '#211A1C' : '#17191C', borderWidth: 1, borderColor: color.line }}>
-                    <Text style={{ color: i === 0 ? '#F17A86' : '#AAB9D4', fontSize: 21 }}>{q.glyph}</Text>
+                    <Text style={{ color: i === 0 ? '#FF4545' : '#D0D0D0', fontSize: 21 }}>{q.glyph}</Text>
                     <Text style={{ color: color.text, fontWeight: '800', fontSize: 12, marginTop: 8 }}>{q.title}</Text>
                     <Text style={{ color: color.dim, fontSize: 10, marginTop: 3 }}>{q.sub}</Text>
                   </Pressable>
@@ -97,8 +104,8 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
         }
         renderItem={({ item, index }) => (
           <Pressable onPress={() => onPlay(index)} android_ripple={{ color: color.surface }} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: GUTTER }}>
-            <View style={{ width: 49, height: 49, borderRadius: 11, backgroundColor: '#21191B', alignItems: 'center', justifyContent: 'center', marginRight: 13, overflow: 'hidden' }}>
-              {item.art ? <Image source={{ uri: item.art }} style={{ width: 49, height: 49 }} /> : <LinearGradient colors={['#4A2028', '#21191B']} style={{ width: 49, height: 49, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#F2A7AE', fontSize: 21 }}>♫</Text></LinearGradient>}
+            <View style={{ width: 49, height: 49, borderRadius: 11, backgroundColor: '#171717', alignItems: 'center', justifyContent: 'center', marginRight: 13, overflow: 'hidden' }}>
+              {item.art ? <Image source={{ uri: item.art }} style={{ width: 49, height: 49 }} /> : <LinearGradient colors={['#333333', '#171717']} style={{ width: 49, height: 49, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#F5F5F5', fontSize: 21 }}>♫</Text></LinearGradient>}
             </View>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text numberOfLines={1} style={{ color: color.text, fontSize: 14, fontWeight: '700' }}>{item.title}</Text>
@@ -109,7 +116,7 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
         )}
       />
       {p.song ? (
-        <Pressable onPress={onOpenPlayer} style={{ marginHorizontal: 10, marginBottom: 8, padding: 10, borderRadius: 15, backgroundColor: '#21191B', borderWidth: 1, borderColor: '#503038' }}>
+        <Pressable onPress={onOpenPlayer} style={{ marginHorizontal: 10, marginBottom: 8, padding: 10, borderRadius: 15, backgroundColor: '#171717', borderWidth: 1, borderColor: '#383838' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ width: 42, height: 42, borderRadius: 9, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center', marginRight: 11, overflow: 'hidden' }}>
               {p.song.art ? <Image source={{ uri: p.song.art }} style={{ width: 42, height: 42 }} /> : <Text style={{ color: color.dim, fontSize: 17 }}>♫</Text>}
@@ -122,7 +129,7 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
               <Text style={{ color: color.text, fontSize: 21, paddingHorizontal: 8 }}>{p.playing ? 'Ⅱ' : '▶'}</Text>
             </Pressable>
           </View>
-          <View style={{ height: 2, backgroundColor: '#51494B', marginTop: 9, borderRadius: 2 }}><View style={{ width: `${p.dur ? Math.min(100, p.pos / p.dur * 100) : 0}%`, height: 2, backgroundColor: color.accent }} /></View>
+          <View style={{ height: 2, backgroundColor: '#555555', marginTop: 9, borderRadius: 2 }}><View style={{ width: `${p.dur ? Math.min(100, p.pos / p.dur * 100) : 0}%`, height: 2, backgroundColor: color.accent }} /></View>
         </Pressable>
       ) : null}
     </View>
@@ -137,6 +144,9 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
   const ud = useUserData();
   const [panel, setPanel] = useState<'' | 'source' | 'list'>('');
   const [newName, setNewName] = useState('');
+  const [immersive, setImmersive] = useState(false);
+  const [liveBackground, setLiveBackground] = useState(true);
+  useEffect(() => { kv.get('pref_immersive').then(v => setImmersive(v === '1')); kv.get('pref_liveBg').then(v => setLiveBackground(v !== '0')); }, []);
   const song = p.song;
   const fav = !!song && isFav(ud, song.id);
   const sleep = p.sleepAt ? `SLEEP ${Math.max(1, Math.ceil((p.sleepAt - Date.now()) / 60000))}M` : 'SLEEP: OFF';
@@ -162,13 +172,15 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
   };
 
   return (
-    <View style={{ flex: 1, ...Pad }}>
+    <View style={{ flex: 1, ...Pad, backgroundColor: liveBackground ? '#0A0A0A' : color.bg }}>
+      {liveBackground ? <LinearGradient pointerEvents="none" colors={['#292929', '#111111', '#0A090A']} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.9 }} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12 }}>
         <Btn label="BACK" onPress={onBack} />
         <Btn label={sleep} onPress={cycleSleep} />
         <Btn label="QUEUE" onPress={onQueue} />
       </View>
       <View style={{ flex: 1, justifyContent: 'center' }}>
+        {song?.art && immersive ? <View style={{ alignItems: 'center', marginBottom: 22 }}><Image source={{ uri: song.art }} style={{ width: 230, height: 230, borderRadius: 22, opacity: 0.96 }} /></View> : null}
         <View>
           <CrossFade id={p.cur || '-'} height={190}>{stage}</CrossFade>
           <EasedFade at="top" h={24} />
@@ -176,12 +188,14 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {song?.art ? <Image source={{ uri: song.art }} style={{ width: 56, height: 56, marginRight: 14, backgroundColor: color.surface }} /> : null}
+        {song?.art ? <Image source={{ uri: song.art }} style={{ width: 56, height: 56, borderRadius: 11, marginRight: 14, backgroundColor: color.surface }} /> : null}
         <View style={{ flex: 1 }}>
           <Text numberOfLines={2} style={{ color: color.text, fontSize: 20, fontWeight: '700' }}>{song?.title ?? ''}</Text>
           <Label style={{ marginTop: 4 }}>{(song?.artist ?? '').toUpperCase()}</Label>
         </View>
       </View>
+      {p.loading ? <StatusLine s={{ kind: 'busy', text: 'Loading song…' }} />
+        : p.error ? <StatusLine s={{ kind: 'error', text: p.error }} /> : null}
       <View style={{ marginTop: 20 }}><DotBar line={prefs.lineBar} progress={p.dur ? p.pos / p.dur : 0} onSeek={seek} /></View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
         <Label>{fmt(p.pos)}</Label><Label>{fmt(p.dur)}</Label>
@@ -205,7 +219,7 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
             const live = s.id === 'auto' ? p.source === 'auto' : p.active === s.id;
             return (
               <Pressable key={s.id} onPress={() => chooseSource(s.id, p.lyr[s.id] !== 'found')} focusable accessibilityRole="button"
-                style={{ flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 8, borderRadius: 12, backgroundColor: color.bg, borderWidth: 1, borderColor: live ? color.text : color.line }}>
+                style={{ flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 8, borderRadius: 15, backgroundColor: live ? '#211A1C' : color.bg, borderWidth: 1, borderColor: live ? color.accentText : color.line }}>
                 <View style={{ flex: 1, paddingRight: 8 }}>
                   <Label tint={color.text} size={13}>{`${s.name}${s.id === 'auto' ? '' : '  SYNC'}${live ? '  ACTIVE' : ''}`}</Label>
                   <Text style={{ color: color.dim, fontSize: 14, marginTop: 4 }}>{sub(s.id)}</Text>
@@ -241,6 +255,8 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
 
 export function LyricsScreen({ onBack }: { onBack: () => void }) {
   const p = usePlayer();
+  const [canvas, setCanvas] = useState(false);
+  useEffect(() => { kv.get('pref_canvasLyrics').then(v => setCanvas(v === '1')); }, []);
   const ys = useRef<number[]>([]);
   const sv = useRef<ScrollView>(null);
   useEffect(() => {
@@ -253,15 +269,18 @@ export function LyricsScreen({ onBack }: { onBack: () => void }) {
         <Btn label="BACK" onPress={onBack} />
       </View>
       <View style={{ flex: 1 }}>
+        {canvas && p.song?.art ? <Image source={{ uri: p.song.art }} blurRadius={18} style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.22 }} /> : null}
         <ScrollView ref={sv} contentContainerStyle={{ paddingHorizontal: GUTTER, paddingVertical: 80 }}>
           {p.lines.length === 0
-            ? <Label lines={3}>No synced lyrics yet. Open SOURCE on the player to try another provider.</Label>
-            : p.lines.map((l, i) => (
-              <Pressable key={i} onLayout={e => { ys.current[i] = e.nativeEvent.layout.y; }} onPress={() => seekMs(l.t)}
-                style={[{ paddingVertical: 8 }, Math.abs(i - p.idx) > 1 ? blurStyle(3) : null]}>
-                <Hang text={l.text || '♪'} size={i === p.idx ? 26 : 20} tint={i === p.idx ? color.text : color.dim} bold={i === p.idx} />
-              </Pressable>
-            ))}
+            ? <Label lines={3}>No lyrics found yet. Open SOURCE on the player to try another provider.</Label>
+            : p.plainLyrics
+              ? <View>{p.lines.map((l, i) => <View key={i} style={{ paddingVertical: 3 }}><Hang text={l.text} size={18} tint={color.text} /></View>)}</View>
+              : p.lines.map((l, i) => (
+                <Pressable key={i} onLayout={e => { ys.current[i] = e.nativeEvent.layout.y; }} onPress={() => seekMs(l.t)}
+                  style={[{ paddingVertical: 8 }, prefs.blurLyrics && Math.abs(i - p.idx) > 1 ? blurStyle(3) : null]}>
+                  <Hang text={l.text || '♪'} size={i === p.idx ? 26 : 20} tint={i === p.idx ? color.text : color.dim} bold={i === p.idx} />
+                </Pressable>
+              ))}
         </ScrollView>
         <EasedFade at="top" h={48} />
         <EasedFade at="bottom" h={48} />
@@ -276,15 +295,16 @@ export function QueueScreen({ onBack }: { onBack: () => void }) {
     <View style={{ flex: 1 }}>
       <View style={Pad}>
         <View style={{ flexDirection: 'row', paddingTop: 12 }}><Btn label="BACK" onPress={onBack} /></View>
-        <Title>queue</Title>
+        <Title>Queue</Title>
         <Label style={{ marginBottom: 12 }}>{`${p.queue.length} tracks`.toUpperCase()}</Label>
       </View>
       <FlatList data={p.queue} keyExtractor={(s, i) => s.id + i}
         renderItem={({ item, index }) => (
-          <Row onPress={() => jumpTo(index)}>
-            <Text numberOfLines={1} style={{ color: index === p.qi ? color.accentText : color.text, fontSize: 16 }}>{item.title}</Text>
-            <Label style={{ marginTop: 3 }}>{`${item.artist}${index === p.qi ? ' · now playing' : ''}`.toUpperCase()}</Label>
-          </Row>
+          <Pressable onPress={() => jumpTo(index)} style={{ flexDirection: 'row', alignItems: 'center', padding: 10, marginHorizontal: GUTTER, marginTop: 8, borderRadius: 15, backgroundColor: index === p.qi ? '#211A1C' : color.surface, borderWidth: 1, borderColor: color.line }}>
+            {item.art ? <Image source={{ uri: item.art }} style={{ width: 48, height: 48, borderRadius: 8, marginRight: 12 }} /> : <View style={{ width: 48, height: 48, borderRadius: 8, marginRight: 12, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: color.dim, fontSize: 20 }}>♫</Text></View>}
+            <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ color: index === p.qi ? color.accentText : color.text, fontSize: 15, fontWeight: index === p.qi ? '800' : '500' }}>{item.title}</Text><Label style={{ marginTop: 4 }}>{`${item.artist}${index === p.qi ? ' · NOW PLAYING' : ''}`.toUpperCase()}</Label></View>
+            <Label>{index === p.qi ? '▶' : String(index + 1).padStart(2, '0')}</Label>
+          </Pressable>
         )} />
     </View>
   );
@@ -312,7 +332,7 @@ export function YoursScreen({ onPlay, onAlbums, onBack }: {
           <Btn label="BACK" onPress={onBack} />
           <Btn label="ALBUMS" onPress={onAlbums} />
         </View>
-        <Title>yours</Title>
+        <Title>Your library</Title>
         <View style={{ flexDirection: 'row', marginBottom: 8 }}>
           {([['saved', 'SAVED'], ['lists', 'LISTS'], ['recent', 'RECENT']] as const).map(([id, label]) => (
             <Btn key={id} label={label} accent={tab === id} onPress={() => { setTab(id); setOpen(''); }} />
@@ -346,7 +366,7 @@ export function YoursScreen({ onPlay, onAlbums, onBack }: {
             <View style={{ flexDirection: 'row', marginTop: 4 }}>
               <Btn label="PLAY ALL" accent onPress={() => list.songs.length && onPlay(list.songs, 0)} />
               <Btn label="ALL LISTS" onPress={() => setOpen('')} />
-              <Btn label="DELETE" onPress={() => { deleteList(list.id); setOpen(''); }} />
+              <Btn label="DELETE" onPress={() => confirmDelete(list.name, () => { deleteList(list.id); setOpen(''); })} />
             </View>
             <Label lines={2} style={{ marginBottom: 6 }}>Hold a song to remove it.</Label>
           </View>
@@ -358,37 +378,24 @@ export function YoursScreen({ onPlay, onAlbums, onBack }: {
   );
 }
 
-export function AlbumsScreen({ albums, status, mine, spConnected, onImport, onLoadMine, onOpen, onBack }: {
-  albums: Album[]; status: Status; mine: { id: string; name: string; artist: string }[]; spConnected: boolean;
-  onImport: (text: string) => void; onLoadMine: () => void; onOpen: (id: string) => void; onBack: () => void;
+export function AlbumsScreen({ albums, status, onImport, onOpen, onBack }: {
+  albums: Album[]; status: Status;
+  onImport: (text: string) => void; onOpen: (id: string) => void; onBack: () => void;
 }) {
   const [text, setText] = useState('');
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
       <View style={Pad}>
         <View style={{ flexDirection: 'row', paddingTop: 12 }}><Btn label="BACK" onPress={onBack} /></View>
-        <Title>albums</Title>
-        <Field value={text} hint="Paste a Spotify or YT Music link" onChange={setText} />
+        <Title>Albums</Title>
+        <Field value={text} hint="Paste a YT Music link" onChange={setText} />
         <View style={{ flexDirection: 'row', marginTop: 8 }}>
           <Btn label="PASTE" onPress={async () => setText(await Clipboard.getStringAsync())} />
           <Btn label="IMPORT" accent onPress={() => { onImport(text.trim()); setText(''); }} />
-          {spConnected ? <Btn label="MY SPOTIFY" onPress={onLoadMine} /> : null}
         </View>
         <StatusLine s={status} />
         <View style={{ height: 24 }} />
       </View>
-      {mine.length > 0 && (
-        <>
-          <View style={Pad}><Label>YOUR SPOTIFY ALBUMS</Label></View>
-          {mine.map(a => (
-            <Row key={a.id} onPress={() => onImport(`spotify:album:${a.id}`)}>
-              <Text numberOfLines={1} style={{ color: color.text, fontSize: 15 }}>{a.name}</Text>
-              <Label style={{ marginTop: 3 }}>{`${a.artist} · TAP TO ADD`.toUpperCase()}</Label>
-            </Row>
-          ))}
-          <View style={{ height: 24 }} />
-        </>
-      )}
       <View style={{ ...Pad, paddingBottom: 6 }}><Label>SAVED</Label></View>
       {albums.length === 0 && <View style={Pad}><Label>Nothing yet. Paste a link above.</Label></View>}
       {albums.map(a => (
@@ -416,7 +423,7 @@ export function DetailScreen({ album, songs, onPlayLocal, onDelete, onBack, onEr
         <Label style={{ marginTop: 4 }}>{`${local.length} of ${album.tracks.length} on this device`.toUpperCase()}</Label>
         <View style={{ flexDirection: 'row', marginTop: 10, marginBottom: 12 }}>
           {local.length > 0 ? <Btn label="PLAY ON DEVICE" accent onPress={() => onPlayLocal(local, 0)} /> : null}
-          <Btn label="DELETE" onPress={onDelete} />
+          <Btn label="DELETE" onPress={() => confirmDelete(album.name, onDelete)} />
         </View>
       </View>
       <Divider />
@@ -438,9 +445,12 @@ export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: num
   const [source, setSource] = useState<SourceId>('all');
   const [songs, setSongs] = useState<Song[]>([]);
   const [status, setStatus] = useState<Status>({ kind: '', text: '' });
+  const req = useRef(0);
   const run = async (query: string, src: SourceId) => {
+    const mine = ++req.current;
     setStatus({ kind: 'busy', text: query ? 'Searching…' : 'Loading what is popular…' });
     const r = await search(query.trim(), src);
+    if (mine !== req.current) return;
     setSongs(r.songs);
     setStatus(r.notes.length || !r.songs.length
       ? { kind: 'error', text: r.notes.join(' ') || 'Nothing found.' }
@@ -451,53 +461,72 @@ export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: num
     <View style={{ flex: 1 }}>
       <View style={Pad}>
         <View style={{ flexDirection: 'row', paddingTop: 12 }}><Btn label="BACK" onPress={onBack} /></View>
-        <Title>search</Title>
+        <Title>Search</Title>
         <Field value={q} hint="Song, artist or album" onChange={setQ} onSubmit={() => run(q, source)} />
-        <View style={{ flexDirection: 'row', marginTop: 8 }}>
-          {(['all', 'audius', 'jamendo', 'server'] as SourceId[]).map(s => (
-            <Btn key={s} label={s.toUpperCase()} accent={source === s} onPress={() => { setSource(s); void run(q, s); }} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginTop: 8 }}>
+          {(['all', 'ytmusic', 'audius', 'jamendo', 'funkwhale', 'server'] as SourceId[]).map(s => (
+            <Btn key={s} label={s === 'ytmusic' ? 'YT MUSIC' : s.toUpperCase()} accent={source === s} onPress={() => { setSource(s); void run(q, s); }} />
           ))}
-        </View>
+        </ScrollView>
         <StatusLine s={status} />
       </View>
       <FlatList data={songs} keyExtractor={s => s.id} style={{ marginTop: 12 }}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 24 }}
         renderItem={({ item, index }) => (
           <Row onPress={() => onPlay(songs, index)}>
-            <Text numberOfLines={1} style={{ color: color.text, fontSize: 16 }}>{item.title}</Text>
-            <Label style={{ marginTop: 3 }}>{`${item.artist}${item.album ? ` · ${item.album}` : ''} · ${item.source ?? ''}`.toUpperCase()}</Label>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {item.art ? <Image source={{ uri: item.art }} style={{ width: 48, height: 48, borderRadius: 11, marginRight: 12 }} />
+                : <View style={{ width: 48, height: 48, borderRadius: 11, marginRight: 12, backgroundColor: color.bg, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: color.dim, fontSize: 20 }}>♫</Text></View>}
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ color: color.text, fontSize: 15, fontWeight: '700' }}>{item.title}</Text>
+                <Label style={{ marginTop: 3 }}>{`${item.artist}${item.album ? ` · ${item.album}` : ''} · ${item.source ?? ''}`.toUpperCase()}</Label>
+              </View>
+            </View>
           </Row>
         )} />
     </View>
   );
 }
 
-export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, onTestServer, onExport, onRestore }: {
-  spConnected: boolean; status: Status; onConnect: () => void; onDisconnect: () => void; onTestServer: () => void;
+export function SettingsScreen({ status, onTestServer, onExport, onRestore }: {
+  status: Status; onTestServer: () => void;
   onExport: () => void; onRestore: () => void;
 }) {
   const [lock, setLock] = useState(prefs.lockLyrics);
   const [prov, setProv] = useState({ ...prefs.providers });
-  const [spId, setSpId] = useState('');
   const [ytKey, setYtKey] = useState('');
   const [audiusOn, setAudiusOn] = useState(prefs.audius);
   const [lineOn, setLineOn] = useState(prefs.lineBar);
   const [artworkOn, setArtworkOn] = useState(prefs.artworkLookup);
   const [jmId, setJmId] = useState('');
+  const [fwUrl, setFwUrl] = useState('');
+  const [mxmKey, setMxmKey] = useState('');
   const [srvKind, setSrvKind] = useState('subsonic');
   const [srvUrl, setSrvUrl] = useState('');
   const [srvUser, setSrvUser] = useState('');
   const [srvPass, setSrvPass] = useState('');
+  const [synced, setSynced] = useState(true);
+  const [blurLyrics, setBlurLyrics] = useState(true);
+  const [liveBg, setLiveBg] = useState(true);
+  const [immersive, setImmersive] = useState(false);
+  const [canvasLyrics, setCanvasLyrics] = useState(false);
+  const savePref = (key: string, value: boolean) => { void kv.set('pref_' + key, value ? '1' : '0'); };
+  const loadBool = async (key: string, fallback: boolean) => (await kv.get('pref_' + key)) === '' ? fallback : (await kv.get('pref_' + key)) === '1';
   useEffect(() => {
-    kv.get('sp_client').then(setSpId); kv.get('yt_key').then(setYtKey); kv.get('jm_client').then(setJmId);
+    kv.get('yt_key').then(setYtKey); kv.get('jm_client').then(setJmId);
+    kv.get('fw_url').then(setFwUrl); secret.get('mxm_key').then(setMxmKey);
     kv.get('srv_kind').then(k => setSrvKind(k || 'subsonic')); kv.get('srv_url').then(setSrvUrl);
     kv.get('srv_user').then(setSrvUser); secret.get('srv_pass').then(setSrvPass);
+    loadBool('synced', true).then(setSynced); loadBool('blurLyrics', true).then(setBlurLyrics);
+    loadBool('liveBg', true).then(setLiveBg); loadBool('immersive', false).then(setImmersive);
+    loadBool('canvasLyrics', false).then(setCanvasLyrics);
   }, []);
   const help = { color: color.dim, fontSize: 14, marginTop: 10, lineHeight: 20 } as const;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={Pad}>
         <View style={{ paddingTop: 12 }} />
-        <Title>settings</Title>
+        <Title>Settings</Title>
         <Divider />
         <ToggleRow title="LOCK SCREEN LYRICS" desc="Shows the current line on the lock screen media card while a song plays." value={lock}
           onChange={v => { setLock(v); void setLockLyrics(v).then(() => syncLock()); }} />
@@ -522,6 +551,17 @@ export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, o
         ))}
         <Divider />
 
+        <View style={{ marginTop: 28, marginBottom: 6 }}><Label>LYRICS EXPERIENCE</Label></View>
+        <ToggleRow title="SYNCED LYRICS" desc="Highlight the current line as the song plays. Plain lyrics remain available when timestamps are missing." value={synced} onChange={v => { setSynced(v); savePref('synced', v); prefs.syncedLyrics = v; }} />
+        <Divider />
+        <ToggleRow title="BLUR UNFOCUSED LYRICS" desc="Soften lines outside the active lyric." value={blurLyrics} onChange={v => { setBlurLyrics(v); savePref('blurLyrics', v); prefs.blurLyrics = v; }} />
+        <Divider />
+        <ToggleRow title="CANVAS IN LYRICS" desc="Use album artwork as a soft background behind lyrics (where artwork is available)." value={canvasLyrics} onChange={v => { setCanvasLyrics(v); savePref('canvasLyrics', v); }} />
+        <Divider />
+        <View style={{ marginTop: 28, marginBottom: 6 }}><Label>PLAYER APPEARANCE</Label></View>
+        <ToggleRow title="LIVE BACKGROUND" desc="Enable the dark frosted player gradient background." value={liveBg} onChange={v => { setLiveBg(v); savePref('liveBg', v); }} />
+        <Divider />
+        <ToggleRow title="IMMERSIVE PLAYER MODE" desc="Expanded artwork and full player canvas." value={immersive} onChange={v => { setImmersive(v); savePref('immersive', v); }} />
         <View style={{ marginTop: 28, marginBottom: 6 }}><Label>BACKUP</Label></View>
         <Text style={{ color: color.dim, fontSize: 14, lineHeight: 20 }}>Saved songs, playlists, history and imported albums. Copy the backup, keep it somewhere safe, paste it back to restore.</Text>
         <View style={{ flexDirection: 'row', marginTop: 6 }}>
@@ -540,6 +580,10 @@ export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, o
         <Field value={jmId} hint="Client ID" onChange={v => { setJmId(v); void kv.set('jm_client', v); }} />
         <Text style={help}>Free licensed music. Get a Client ID at developer.jamendo.com.</Text>
 
+        <View style={{ marginTop: 20, marginBottom: 10 }}><Label>FUNKWHALE</Label></View>
+        <Field value={fwUrl} hint="Public instance, e.g. https://music.example.org" onChange={v => { setFwUrl(v); void kv.set('fw_url', v); }} />
+        <Text style={help}>Searches playable tracks hosted by this Funkwhale server. Use an instance you trust; public catalog availability depends on that server.</Text>
+
         <View style={{ marginTop: 20, marginBottom: 6 }}><Label>YOUR SERVER</Label></View>
         <View style={{ flexDirection: 'row', marginBottom: 6 }}>
           <Btn label={`TYPE: ${srvKind === 'jellyfin' ? 'JELLYFIN' : 'NAVIDROME / SUBSONIC'}`}
@@ -553,12 +597,9 @@ export function SettingsScreen({ spConnected, status, onConnect, onDisconnect, o
         <View style={{ flexDirection: 'row', marginTop: 4 }}><Btn label="TEST SERVER" accent onPress={onTestServer} /></View>
         <Text style={help}>Works with Navidrome and other Subsonic servers, or Jellyfin. http:// addresses work on your home network.</Text>
 
-        <View style={{ marginTop: 28, marginBottom: 10 }}><Label>SPOTIFY</Label></View>
-        <Field value={spId} hint="Client ID" onChange={v => { setSpId(v); void kv.set('sp_client', v); }} />
-        <View style={{ flexDirection: 'row', marginTop: 4 }}>
-          <Btn label={spConnected ? 'DISCONNECT' : 'CONNECT'} accent={!spConnected} onPress={spConnected ? onDisconnect : onConnect} />
-        </View>
-        <Text style={help}>Create a free app at developer.spotify.com, set its redirect URI to dotmusic://callback, then paste its Client ID. Spotify requires the app owner to have Premium.</Text>
+        <View style={{ marginTop: 20, marginBottom: 10 }}><Label>MUSIXMATCH LYRICS</Label></View>
+        <Field value={mxmKey} hint="Musixmatch API key" onChange={v => { setMxmKey(v); void (v ? secret.set('mxm_key', v) : secret.del('mxm_key')); }} />
+        <Text style={help}>Optional plain-text lyrics provider. Requires a Musixmatch developer API key; synced timestamps are not provided by this integration.</Text>
 
         <View style={{ marginTop: 28, marginBottom: 10 }}><Label>YOUTUBE MUSIC</Label></View>
         <Field value={ytKey} hint="YouTube Data API key" onChange={v => { setYtKey(v); void kv.set('yt_key', v); }} />

@@ -2,7 +2,7 @@
   "expo": {
     "name": "dot",
     "slug": "dot-music",
-    "version": "1.3.2",
+    "version": "1.5.0",
     "description": "A minimal local music player with synced lyrics on the lock screen.",
     "orientation": "portrait",
     "scheme": "dotmusic",
@@ -37,8 +37,8 @@
           }
         }
       ],
-      "expo-secure-store",
-      "expo-web-browser"
+      "./plugins/withNewPipe",
+      "expo-secure-store"
     ]
   }
 }

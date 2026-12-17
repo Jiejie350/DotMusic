@@ -1,4 +1,4 @@
-import { kv, prefs, PROVIDERS } from './store';
+import { kv, secret, prefs, PROVIDERS } from './store';
 import type { Song } from './types';
 
 export type LyricLine = { t: number; text: string };
@@ -64,6 +64,13 @@ const providers: Record<string, (q: Q) => Promise<string>> = {
     return (Array.isArray(list) && list.find((x: any) => x.syncedLyrics)?.syncedLyrics) || '';
   },
 
+  async lrcmux(q) {
+    const a = q.artist === 'Unknown artist' ? '' : q.artist;
+    const list = json(await get(`https://api.lrcmux.dev/compat/lrclib/api/search?track_name=${e(q.title)}&artist_name=${e(a)}`));
+    if (!Array.isArray(list)) return '';
+    return list.find((x: any) => x.syncedLyrics && (!q.sec || !x.duration || Math.abs(x.duration - q.sec) <= 5))?.syncedLyrics || '';
+  },
+
   async netease(q) {
     const h = { Referer: 'https://music.163.com' };
     const a = q.artist === 'Unknown artist' ? '' : q.artist;
@@ -86,6 +93,36 @@ const providers: Record<string, (q: Q) => Promise<string>> = {
     const d = json(await get(`https://lyrics.kugou.com/download?ver=1&client=pc&id=${c.id}&accesskey=${c.accesskey}&fmt=lrc&charset=utf8`));
     return d?.content ? utf8(atob(d.content)) : '';
   },
+
+  // Lyrics.ovh provides plain text lyrics (not line-synchronized).
+  async musixmatch(q) {
+    const key = (await secret.get('mxm_key')).trim();
+    if (!key || !q.title) return '';
+    const a = q.artist === 'Unknown artist' ? '' : q.artist;
+    const search = json(await get(`https://api.musixmatch.com/ws/1.1/track.search?format=json&f_track_name=${e(q.title)}&f_artist_name=${e(a)}&page_size=5&apikey=${e(key)}`));
+    const tracks = search?.message?.body?.track_list ?? [];
+    const wanted = q.title.toLowerCase().trim();
+    const hit = tracks.find((x: any) => {
+      const t = x.track ?? {};
+      const titleOk = String(t.track_name ?? '').toLowerCase().trim() === wanted;
+      const artistOk = !a || String(t.artist_name ?? '').toLowerCase().trim() === a.toLowerCase().trim();
+      const duration = Number(t.track_length ?? 0);
+      const durationOk = !q.sec || !duration || Math.abs(duration - q.sec) <= 5;
+      return titleOk && artistOk && durationOk;
+    });
+    const id = hit?.track?.track_id;
+    if (!id) return '';
+    const result = json(await get(`https://api.musixmatch.com/ws/1.1/track.lyrics.get?format=json&track_id=${id}&apikey=${e(key)}`));
+    const body = result?.message?.body?.lyrics?.lyrics_body;
+    return typeof body === 'string' && body.trim() ? `DOTPLAIN\n${body.trim()}` : '';
+  },
+
+  async lyricsovh(q) {
+    if (!q.artist || q.artist === 'Unknown artist') return '';
+    const r = json(await get(`https://api.lyrics.ovh/v1/${e(q.artist)}/${e(q.title)}`));
+    const text = typeof r?.lyrics === 'string' ? r.lyrics.trim() : '';
+    return text ? `DOTPLAIN\n${text}` : '';
+  },
 };
 
 const qOf = (song: Song): Q => ({ title: song.title, artist: song.artist, album: song.album, sec: Math.round(song.durationMs / 1000) });
@@ -96,7 +133,7 @@ export async function fetchFrom(song: Song, id: string, force = false): Promise<
   if (!force) { const saved = await kv.get(key); if (saved) return saved; }
   try {
     const raw = await providers[id](qOf(song));
-    if (raw && parseLrc(raw).length) { await kv.set(key, raw); return raw; }
+    if (raw && (raw.startsWith('DOTPLAIN\n') ? raw.slice(9).trim().length > 0 : parseLrc(raw).length > 0)) { await kv.set(key, raw); return raw; }
   } catch { /* nothing from this provider */ }
   return '';
 }

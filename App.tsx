@@ -3,12 +3,12 @@ import { BackHandler, Pressable, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { color } from './src/theme';
+import { DotGrid, Enter } from './src/motion';
 import { loadPrefs, loadAlbums, saveAlbums } from './src/store';
 import { loadSongs, requestAccess } from './src/library';
 import { playQueue } from './src/player';
 import { importFromText } from './src/importer';
-import * as Spotify from './src/spotify';
-import { kv } from './src/store';
+import { secret } from './src/store';
 import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, SettingsScreen, YoursScreen } from './src/screens';
 import { testServer } from './src/sources';
 import * as Clipboard from 'expo-clipboard';
@@ -28,15 +28,14 @@ export default function App() {
   const [albums, setAlbums] = useState<Album[]>([]);
   const [openId, setOpenId] = useState('');
   const [status, setStatus] = useState<Status>({ kind: '', text: '' });
-  const [spConnected, setSpConnected] = useState(false);
-  const [mine, setMine] = useState<{ id: string; name: string; artist: string }[]>([]);
 
   useEffect(() => {
     (async () => {
       try { await loadPrefs(); } catch {}
       try { await loadUserData(); } catch {}
       try { setAlbums(await loadAlbums()); } catch {}
-      try { setSpConnected(await Spotify.connected()); } catch {}
+      // Clear logins left behind by older versions that had Spotify.
+      for (const k of ['sp_access', 'sp_refresh', 'sp_exp']) secret.del(k).catch(() => {});
       try {
         if (await requestAccess()) setSongs(await loadSongs()); else setDenied(true);
       } catch (e: any) { setStatus({ kind: 'error', text: String(e?.message ?? e) }); }
@@ -64,15 +63,6 @@ export default function App() {
     } else setStatus({ kind: 'error', text: r.error ?? 'Import failed' });
   };
 
-  const connect = async () => {
-    const id = (await kv.get('sp_client')).trim();
-    if (!id) return setStatus({ kind: 'error', text: 'Paste your Spotify Client ID first.' });
-    setStatus({ kind: 'busy', text: 'Opening Spotify login…' });
-    const err = await Spotify.connect(id);
-    setSpConnected(await Spotify.connected());
-    setStatus(err ? { kind: 'error', text: err } : { kind: 'ok', text: 'Spotify connected' });
-  };
-
   const exportBackup = async () => {
     await Clipboard.setStringAsync(JSON.stringify({ app: 'dot', v: 1, ...snapshot(), albums }));
     setStatus({ kind: 'ok', text: 'Backup copied. Paste it somewhere safe.' });
@@ -95,7 +85,9 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
+        <DotGrid />
         <View style={{ flex: 1 }}>
+          <Enter key={screen}>
           {screen === 'library' && (
             <LibraryScreen songs={songs} denied={denied} onPlay={i => play(songs, i)}
               onSearch={() => setScreen('search')} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
@@ -106,22 +98,16 @@ export default function App() {
           {screen === 'yours' && <YoursScreen onPlay={play} onAlbums={() => setScreen('albums')} onBack={() => setScreen('library')} />}
           {screen === 'search' && <SearchScreen onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'settings' && (
-            <SettingsScreen spConnected={spConnected} status={status} onConnect={connect} onExport={exportBackup} onRestore={restoreBackup}
+            <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup}
               onTestServer={async () => {
                 setStatus({ kind: 'busy', text: 'Testing server…' });
                 const err = await testServer();
                 setStatus(err ? { kind: 'error', text: err } : { kind: 'ok', text: 'Server connected' });
               }}
-              onDisconnect={async () => { await Spotify.disconnect(); setSpConnected(false); setMine([]); setStatus({ kind: 'ok', text: 'Spotify disconnected' }); }}
               />
           )}
           {screen === 'albums' && (
-            <AlbumsScreen albums={albums} status={status} mine={mine} spConnected={spConnected} onImport={doImport}
-              onLoadMine={async () => {
-                setStatus({ kind: 'busy', text: 'Loading your Spotify albums…' });
-                const m = await Spotify.myAlbums(); setMine(m);
-                setStatus(m.length ? { kind: 'ok', text: 'Tap an album to add it' } : { kind: 'error', text: 'No albums found. Reconnect Spotify in Settings.' });
-              }}
+            <AlbumsScreen albums={albums} status={status} onImport={doImport}
               onOpen={id => { setOpenId(id); setScreen('detail'); }} onBack={() => setScreen('yours')} />
           )}
           {screen === 'detail' && album && (
@@ -129,16 +115,17 @@ export default function App() {
               onDelete={async () => { const next = albums.filter(a => a.id !== album.id); setAlbums(next); await saveAlbums(next); setScreen('albums'); }}
               onBack={() => setScreen('albums')} onError={t => setStatus({ kind: 'error', text: t })} />
           )}
+          </Enter>
           {(['library', 'search', 'yours', 'settings'].includes(screen)) && (
-            <View style={{ flexDirection: 'row', paddingTop: 3, paddingBottom: 3, paddingHorizontal: 10, backgroundColor: '#0D0C0D', borderTopWidth: 1, borderTopColor: '#292426' }}>
+            <View style={{ flexDirection: 'row', paddingTop: 3, paddingBottom: 3, paddingHorizontal: 10, backgroundColor: color.bg, borderTopWidth: 1, borderTopColor: color.line }}>
               {([
                 ['library', '⌂', 'Home'], ['search', '⌕', 'Search'], ['yours', '▤', 'Library'], ['settings', '⚙', 'Settings'],
               ] as const).map(([target, glyph, label]) => {
                 const active = screen === target;
                 return <Pressable key={target} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => setScreen(target)}
                   style={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingVertical: 1 }}>
-                  <View style={{ minWidth: 42, height: 23, paddingHorizontal: 10, borderRadius: 18, backgroundColor: active ? '#382025' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ color: active ? '#FF6675' : '#898286', fontSize: 18, fontWeight: active ? '800' : '400' }}>{glyph}</Text>
+                  <View style={{ minWidth: 42, height: 23, paddingHorizontal: 10, borderRadius: 18, backgroundColor: active ? '#211A1C' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: active ? color.accentText : '#898286', fontSize: 18, fontWeight: active ? '800' : '400' }}>{glyph}</Text>
                   </View>
                   <Text style={{ color: active ? '#F5F2F2' : '#898286', fontSize: 9, marginTop: 1, fontWeight: active ? '800' : '600' }}>{label}</Text>
                 </Pressable>;

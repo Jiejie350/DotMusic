@@ -1,5 +1,4 @@
 import { kv } from './store';
-import * as Spotify from './spotify';
 import type { Album, Song, Track } from './types';
 
 async function youtubeAlbum(listId: string): Promise<Album | null> {
@@ -31,12 +30,6 @@ async function youtubeAlbum(listId: string): Promise<Album | null> {
 }
 
 export async function importFromText(text: string): Promise<{ album?: Album; error?: string }> {
-  const sp = text.match(/(?:open\.spotify\.com\/(?:intl-[a-z]+\/)?|spotify:)(album|playlist)[\/:]([A-Za-z0-9]+)/);
-  if (sp) {
-    if (!(await Spotify.connected())) return { error: 'Connect Spotify in Settings first' };
-    const a = sp[1] === 'album' ? await Spotify.album(sp[2]) : await Spotify.playlist(sp[2]);
-    return a?.tracks.length ? { album: a } : { error: `Could not load that ${sp[1]} (playlists must be yours)` };
-  }
   if (/youtube\.com|youtu\.be/.test(text)) {
     const id = text.match(/[?&]list=([A-Za-z0-9_-]+)/)?.[1];
     if (!id) return { error: 'No playlist id in that link. In YT Music use Share > Copy link' };
@@ -44,7 +37,7 @@ export async function importFromText(text: string): Promise<{ album?: Album; err
     const a = await youtubeAlbum(id);
     return a?.tracks.length ? { album: a } : { error: 'Could not load that album' };
   }
-  return { error: 'Paste a Spotify or YT Music album link' };
+  return { error: 'Paste a YT Music album link' };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[(\[].*?[)\]]/g, '').replace(/[^\p{L}\p{N}]/gu, '');

@@ -15,8 +15,11 @@ export const secret = {
 
 export const PROVIDERS = [
   { id: 'lrclib', name: 'LRCLIB' },
+  { id: 'lrcmux', name: 'LRCMUX' },
   { id: 'netease', name: 'NETEASE' },
   { id: 'kugou', name: 'KUGOU' },
+  { id: 'lyricsovh', name: 'LYRICS.OVH (PLAIN)' },
+  { id: 'musixmatch', name: 'MUSIXMATCH (PLAIN)' },
 ];
 
 /** In-memory copy so the player can read toggles on every tick without awaiting. */
@@ -25,7 +28,8 @@ export const prefs = {
   audius: true,
   lineBar: false,
   artworkLookup: true,
-  providers: { lrclib: true, netease: true, kugou: true } as Record<string, boolean>,
+  syncedLyrics: true, blurLyrics: true,
+  providers: { lrclib: true, lrcmux: true, netease: true, kugou: true, lyricsovh: true, musixmatch: true } as Record<string, boolean>,
 };
 
 export async function loadPrefs() {
@@ -33,6 +37,8 @@ export async function loadPrefs() {
   prefs.audius = (await kv.get('src_audius')) !== '0';
   prefs.lineBar = (await kv.get('line_bar')) === '1';
   prefs.artworkLookup = (await kv.get('artwork_lookup')) !== '0';
+  prefs.syncedLyrics = (await kv.get('pref_synced')) !== '0';
+  prefs.blurLyrics = (await kv.get('pref_blurLyrics')) !== '0';
   for (const p of PROVIDERS) prefs.providers[p.id] = (await kv.get('prov_' + p.id)) !== '0';
 }
 export async function setLockLyrics(v: boolean) {

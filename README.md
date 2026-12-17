@@ -7,8 +7,7 @@ Minimal, Nothing-inspired local music player (React Native, Expo dev build, Andr
   LYRICS button picks a provider for a single song (AUTO, LRCLIB, NETEASE, KUGOU)
 - Settings > Lock screen lyrics: puts the current line on the lock screen media card
 - Search: Audius (no account), Jamendo (free Client ID), your own Navidrome/Subsonic or Jellyfin server, plus songs on the phone
-- Albums: paste a Spotify / YT Music album link; tracks are matched to songs on the phone
-- Spotify login uses your own free Client ID (redirect URI `dotmusic://callback`)
+- Albums: paste a YT Music album link; tracks are matched to songs on the phone
 - YT Music albums are read with your own YouTube Data API key (no account login exists)
 
 Design tokens live in `src/theme.ts` (one hue, 357deg, for every shade) so a design system can replace them in one place.
@@ -26,7 +25,6 @@ Preview image for store listings / link cards: `docs/preview.png`.
 - **Subsonic-compatible servers** — Navidrome, Airsonic and Gonic using your server credentials.
 - **Jellyfin** — authenticated personal-library search and streaming.
 - **On-device library** — local files read through the Android native module.
-- **Spotify** — OAuth/catalog metadata and playlist/album references; Spotify Web API access does not grant unrestricted full-track streaming.
 - **YouTube Data API** — playlist/album metadata import using your own API key; it is not an audio-stream resolver.
 
 ### Synchronized lyrics
@@ -61,3 +59,24 @@ Deezer, Apple Music, Last.fm, Spotify, YouTube Music, BetterLyrics, SimpMusic, U
 - Search rows show artist, album (when available), and the original provider.
 - Metadata lookup is independent of the artwork toggle; disabling artwork lookup still allows artist identification.
 - The original provider ID, audio URL, and playback source are preserved. Catalog matching changes display metadata only, and unmatched tracks remain playable with their original metadata.
+
+
+### v1.3.4 provider additions
+
+- **Funkwhale**: add a public instance URL under Settings → Music Sources. DotMusic searches that instance's public track catalog and plays tracks that expose a playable listen URL. Catalog size and access depend on the selected instance.
+- **Musixmatch lyrics**: optionally add a developer API key under Settings → Musixmatch Lyrics. The key is stored in Android SecureStore. This integration returns plain-text lyrics, not synchronized lines; API access depends on the key's plan and permissions.
+- Existing Audius, Jamendo, Navidrome/Subsonic, Jellyfin, LRCLIB, NetEase, KuGou and Lyrics.ovh integrations remain.
+
+SoundCloud and Audiomack are not included in this build because their official authentication and playback requirements need a proper app registration and secure OAuth flow.
+
+
+## v1.3.5 — Obsidian-style experience foundation
+
+This update expands lyrics presentation, immersive artwork, queue rows, and playback/audio preferences. See `docs/OBSIDIAN_STYLE_UPGRADE_v1.3.5.md` for the exact feature list and important capability limits. Advanced Android DSP (EQ/spatial effects), Dolby Atmos control, bit-perfect output, downloads, translation, and AutoMix are not falsely advertised as active; they need additional native playback work or provider support.
+
+## v1.4.0
+- YouTube Music search and playback through NewPipeExtractor (unofficial, may break when YouTube changes things), with Audius as backup. This supersedes the earlier "Not implemented as audio providers" note for YouTube Music.
+- LRCMux added as a synced lyrics fallback.
+- NewPipeExtractor is GPL-3.0, so builds that include it must be distributed under GPL-3.0.
+- Signed builds: add the repo secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. Without them the APK is signed with the public debug key. Push a tag like v1.4.0 to publish a GitHub Release.
+- Spotify login and Spotify album/playlist import have been removed.

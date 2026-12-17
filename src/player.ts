@@ -4,11 +4,26 @@ import { kv, prefs, PROVIDERS } from './store';
 import { cachedIds, fetchFrom, lineIndex, parseLrc, type LyricLine } from './lyrics';
 import { addHistory } from './userdata';
 import type { Song } from './types';
+import DotYoutube from '../modules/dot-youtube';
+import { audius } from './sources';
+
+let loadId = 0;
+
+/** YouTube stream links expire, so they are resolved at play time. Falls back to Audius. */
+async function playableUri(song: Song): Promise<string> {
+  if (!song.id.startsWith('ytm:')) return song.uri;
+  try { if (DotYoutube) return await DotYoutube.resolve(song.uri); } catch { /* try backup */ }
+  if (!prefs.audius) return '';
+  const norm = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const hit = (await audius(`${song.title} ${song.artist}`))
+    .find(t => norm(t.title) === norm(song.title) && norm(t.artist) === norm(song.artist));
+  return hit?.uri ?? '';
+}
 
 export type PState = {
-  song: Song | null; playing: boolean; pos: number; dur: number;
+  song: Song | null; loading: boolean; error: string; playing: boolean; pos: number; dur: number;
   prev: string; cur: string; next: string;
-  lines: LyricLine[]; idx: number;
+  lines: LyricLine[]; idx: number; plainLyrics: boolean;
   source: string;                                   // 'auto' or the provider chosen for this song
   active: string;                                   // provider that supplied the lyrics on screen
   lyr: Record<string, 'busy' | 'found' | 'none'>;   // status of each provider for this song
@@ -16,7 +31,7 @@ export type PState = {
 };
 
 let state: PState = {
-  song: null, playing: false, pos: 0, dur: 0, prev: '', cur: '', next: '', lines: [], idx: -1,
+  song: null, loading: false, error: '', playing: false, pos: 0, dur: 0, prev: '', cur: '', next: '', lines: [], idx: -1, plainLyrics: false,
   source: 'auto', active: '', lyr: {}, queue: [], qi: 0, sleepAt: 0,
 };
 const subs = new Set<() => void>();
@@ -64,13 +79,13 @@ export function syncLock(cur = state.cur) {
 
 function onStatus(s: any) {
   const pos = (s.currentTime ?? 0) * 1000;
-  const i = lineIndex(lines, pos + 300);
+  const i = state.plainLyrics || !prefs.syncedLyrics ? -1 : lineIndex(lines, pos + 300);
   const cur = i >= 0 ? lines[i].text || '♪' : '';
   emit({
     playing: !!s.playing, pos, dur: (s.duration ?? 0) * 1000 || state.dur, idx: i,
-    prev: i > 0 ? lines[i - 1].text : '',
+    prev: !state.plainLyrics && i > 0 ? lines[i - 1].text : '',
     cur,
-    next: i + 1 < lines.length ? lines[i + 1].text : '',
+    next: !state.plainLyrics && i + 1 < lines.length ? lines[i + 1].text : '',
   });
   syncLock(cur);
   if (s.didJustFinish) void skip(1);
@@ -89,16 +104,20 @@ async function startLyrics(song: Song, source: string, retry: boolean) {
     if (state.song?.id !== song.id) return;
     emit({ lyr: { ...state.lyr, [id]: raw ? 'found' : 'none' } });
     if (raw) {
-      lines = parseLrc(raw);
-      emit({ active: id, lines });
+      const plainLyrics = raw.startsWith('DOTPLAIN\n');
+      lines = plainLyrics
+        ? raw.slice(9).split(/\r?\n/).map(text => text.trim()).filter(Boolean).map(text => ({ t: 0, text }))
+        : parseLrc(raw);
+      emit({ active: id, lines, plainLyrics });
       return;
     }
   }
 }
 
 async function load(i: number) {
+  const mine = ++loadId;
   await init();
-  if (!queue.length || !player) return;
+  if (mine !== loadId || !queue.length || !player) return;
   qi = ((i % queue.length) + queue.length) % queue.length;
   const song = queue[qi];
   lines = [];
@@ -106,10 +125,15 @@ async function load(i: number) {
   const source = (await kv.get('src:' + song.id)) || 'auto';
   emit({
     song, queue, qi, pos: 0, dur: song.durationMs, prev: '', cur: '', next: '', lines: [], idx: -1,
-    source, active: '', lyr: {}, playing: true,
+    source, active: '', lyr: {}, loading: true, error: '', playing: false, plainLyrics: false,
   });
   addHistory(song);
-  player.replace({ uri: song.uri });
+  if (song.id.startsWith('ytm:')) player.pause();
+  const uri = await playableUri(song);
+  if (mine !== loadId) return;
+  if (!uri) { emit({ loading: false, playing: false, error: "Couldn't play this song. Try another result." }); return; }
+  emit({ loading: false });
+  player.replace({ uri });
   player.setActiveForLockScreen(true, meta(song, song.artist));
   player.play();
   void startLyrics(song, source, false);
@@ -131,7 +155,7 @@ export async function chooseSource(id: string, retry: boolean) {
   if (!song) return;
   await kv.set('src:' + song.id, id);
   lines = [];
-  emit({ source: id, active: '', lines: [], idx: -1, prev: '', cur: '', next: '' });
+  emit({ source: id, active: '', lines: [], idx: -1, prev: '', cur: '', next: '', plainLyrics: false });
   syncLock('');
   void startLyrics(song, id, retry);
 }
