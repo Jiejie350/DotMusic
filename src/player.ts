@@ -5,19 +5,23 @@ import { cachedIds, fetchFrom, lineIndex, parseLrc, type LyricLine } from './lyr
 import { addHistory } from './userdata';
 import type { Song } from './types';
 import DotYoutube from '../modules/dot-youtube';
-import { audius } from './sources';
+import { native } from './sources';
 
 let loadId = 0;
 
-/** YouTube stream links expire, so they are resolved at play time. Falls back to Audius. */
+/** Stream links expire, so they are resolved at play time. YouTube falls back to SoundCloud. */
 async function playableUri(song: Song): Promise<string> {
-  if (!song.id.startsWith('ytm:')) return song.uri;
-  try { if (DotYoutube) return await DotYoutube.resolve(song.uri); } catch { /* try backup */ }
-  if (!prefs.audius) return '';
+  const yt = song.id.startsWith('ytm:');
+  if (!yt && !song.id.startsWith('sc:')) return song.uri;
+  if (!DotYoutube) return '';
+  try { return await DotYoutube.resolve(song.uri); } catch { /* try backup */ }
+  if (!yt) return '';
   const norm = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  const hit = (await audius(`${song.title} ${song.artist}`))
-    .find(t => norm(t.title) === norm(song.title) && norm(t.artist) === norm(song.artist));
-  return hit?.uri ?? '';
+  const hits = await native('soundcloud', `${song.title} ${song.artist}`);
+  if (typeof hits === 'string') return '';
+  const hit = hits.find(t => norm(t.title).includes(norm(song.title)) && !!song.durationMs && Math.abs(t.durationMs - song.durationMs) < 5000);
+  if (!hit) return '';
+  try { return await DotYoutube.resolve(hit.uri); } catch { return ''; }
 }
 
 export type PState = {
@@ -128,7 +132,7 @@ async function load(i: number) {
     source, active: '', lyr: {}, loading: true, error: '', playing: false, plainLyrics: false,
   });
   addHistory(song);
-  if (song.id.startsWith('ytm:')) player.pause();
+  if (/^(ytm|sc):/.test(song.id)) player.pause();
   const uri = await playableUri(song);
   if (mine !== loadId) return;
   if (!uri) { emit({ loading: false, playing: false, error: "Couldn't play this song. Try another result." }); return; }

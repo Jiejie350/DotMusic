@@ -25,7 +25,6 @@ export const PROVIDERS = [
 /** In-memory copy so the player can read toggles on every tick without awaiting. */
 export const prefs = {
   lockLyrics: true,
-  audius: true,
   lineBar: false,
   artworkLookup: true,
   syncedLyrics: true, blurLyrics: true,
@@ -34,7 +33,6 @@ export const prefs = {
 
 export async function loadPrefs() {
   prefs.lockLyrics = (await kv.get('lock_lyrics')) !== '0';
-  prefs.audius = (await kv.get('src_audius')) !== '0';
   prefs.lineBar = (await kv.get('line_bar')) === '1';
   prefs.artworkLookup = (await kv.get('artwork_lookup')) !== '0';
   prefs.syncedLyrics = (await kv.get('pref_synced')) !== '0';
@@ -44,10 +42,6 @@ export async function loadPrefs() {
 export async function setLockLyrics(v: boolean) {
   prefs.lockLyrics = v;
   await kv.set('lock_lyrics', v ? '1' : '0');
-}
-export async function setAudius(v: boolean) {
-  prefs.audius = v;
-  await kv.set('src_audius', v ? '1' : '0');
 }
 export async function setLineBar(v: boolean) {
   prefs.lineBar = v;

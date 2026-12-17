@@ -80,3 +80,7 @@ This update expands lyrics presentation, immersive artwork, queue rows, and play
 - NewPipeExtractor is GPL-3.0, so builds that include it must be distributed under GPL-3.0.
 - Signed builds: add the repo secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. Without them the APK is signed with the public debug key. Push a tag like v1.4.0 to publish a GitHub Release.
 - Spotify login and Spotify album/playlist import have been removed.
+
+## v1.6.0
+- Music sources are now YouTube Music (first), SoundCloud (second, and the playback fallback), plus optional Jamendo and Funkwhale. Audius, Navidrome/Subsonic and Jellyfin were removed; older README sections that mention them are historical.
+- `.gitignore` now ignores only the root `android/` and `ios/`, so native module sources get committed.

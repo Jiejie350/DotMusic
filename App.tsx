@@ -10,7 +10,6 @@ import { playQueue } from './src/player';
 import { importFromText } from './src/importer';
 import { secret } from './src/store';
 import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, SettingsScreen, YoursScreen } from './src/screens';
-import { testServer } from './src/sources';
 import * as Clipboard from 'expo-clipboard';
 import { loadUserData, restore, snapshot } from './src/userdata';
 import type { Album, Song, Status } from './src/types';
@@ -34,8 +33,8 @@ export default function App() {
       try { await loadPrefs(); } catch {}
       try { await loadUserData(); } catch {}
       try { setAlbums(await loadAlbums()); } catch {}
-      // Clear logins left behind by older versions that had Spotify.
-      for (const k of ['sp_access', 'sp_refresh', 'sp_exp']) secret.del(k).catch(() => {});
+      // Clear logins left behind by older versions (Spotify, Navidrome, Jellyfin).
+      for (const k of ['sp_access', 'sp_refresh', 'sp_exp', 'srv_pass', 'jf_token', 'jf_uid']) secret.del(k).catch(() => {});
       try {
         if (await requestAccess()) setSongs(await loadSongs()); else setDenied(true);
       } catch (e: any) { setStatus({ kind: 'error', text: String(e?.message ?? e) }); }
@@ -99,11 +98,6 @@ export default function App() {
           {screen === 'search' && <SearchScreen onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'settings' && (
             <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup}
-              onTestServer={async () => {
-                setStatus({ kind: 'busy', text: 'Testing server…' });
-                const err = await testServer();
-                setStatus(err ? { kind: 'error', text: err } : { kind: 'ok', text: 'Server connected' });
-              }}
               />
           )}
           {screen === 'albums' && (

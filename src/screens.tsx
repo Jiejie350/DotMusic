@@ -6,8 +6,8 @@ import { color, GUTTER, mono } from './theme';
 import { Decrypt } from './motion';
 import { Btn, CircleBtn, CrossFade, DotBar, EasedFade, Field, Hang, Label, Row, Sheet, StatusLine, ToggleRow } from './ui';
 import { chooseSource, cycleSleep, jumpTo, seek, seekMs, skip, syncLock, toggle, usePlayer } from './player';
-import { kv, secret, PROVIDERS, prefs, setAudius, setLineBar, setLockLyrics, setProvider, setArtworkLookup } from './store';
-import { resetJf, search, type SourceId } from './sources';
+import { kv, secret, PROVIDERS, prefs, setLineBar, setLockLyrics, setProvider, setArtworkLookup } from './store';
+import { search, type SourceId } from './sources';
 import { matchSong } from './importer';
 import { addToList, deleteList, isFav, newList, removeFromList, toggleFav, useUserData } from './userdata';
 import type { Album, Song, Status } from './types';
@@ -464,7 +464,7 @@ export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: num
         <Title>Search</Title>
         <Field value={q} hint="Song, artist or album" onChange={setQ} onSubmit={() => run(q, source)} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginTop: 8 }}>
-          {(['all', 'ytmusic', 'audius', 'jamendo', 'funkwhale', 'server'] as SourceId[]).map(s => (
+          {(['all', 'ytmusic', 'soundcloud', 'jamendo', 'funkwhale'] as SourceId[]).map(s => (
             <Btn key={s} label={s === 'ytmusic' ? 'YT MUSIC' : s.toUpperCase()} accent={source === s} onPress={() => { setSource(s); void run(q, s); }} />
           ))}
         </ScrollView>
@@ -488,23 +488,18 @@ export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: num
   );
 }
 
-export function SettingsScreen({ status, onTestServer, onExport, onRestore }: {
-  status: Status; onTestServer: () => void;
+export function SettingsScreen({ status, onExport, onRestore }: {
+  status: Status;
   onExport: () => void; onRestore: () => void;
 }) {
   const [lock, setLock] = useState(prefs.lockLyrics);
   const [prov, setProv] = useState({ ...prefs.providers });
   const [ytKey, setYtKey] = useState('');
-  const [audiusOn, setAudiusOn] = useState(prefs.audius);
   const [lineOn, setLineOn] = useState(prefs.lineBar);
   const [artworkOn, setArtworkOn] = useState(prefs.artworkLookup);
   const [jmId, setJmId] = useState('');
   const [fwUrl, setFwUrl] = useState('');
   const [mxmKey, setMxmKey] = useState('');
-  const [srvKind, setSrvKind] = useState('subsonic');
-  const [srvUrl, setSrvUrl] = useState('');
-  const [srvUser, setSrvUser] = useState('');
-  const [srvPass, setSrvPass] = useState('');
   const [synced, setSynced] = useState(true);
   const [blurLyrics, setBlurLyrics] = useState(true);
   const [liveBg, setLiveBg] = useState(true);
@@ -515,8 +510,6 @@ export function SettingsScreen({ status, onTestServer, onExport, onRestore }: {
   useEffect(() => {
     kv.get('yt_key').then(setYtKey); kv.get('jm_client').then(setJmId);
     kv.get('fw_url').then(setFwUrl); secret.get('mxm_key').then(setMxmKey);
-    kv.get('srv_kind').then(k => setSrvKind(k || 'subsonic')); kv.get('srv_url').then(setSrvUrl);
-    kv.get('srv_user').then(setSrvUser); secret.get('srv_pass').then(setSrvPass);
     loadBool('synced', true).then(setSynced); loadBool('blurLyrics', true).then(setBlurLyrics);
     loadBool('liveBg', true).then(setLiveBg); loadBool('immersive', false).then(setImmersive);
     loadBool('canvasLyrics', false).then(setCanvasLyrics);
@@ -570,12 +563,8 @@ export function SettingsScreen({ status, onTestServer, onExport, onRestore }: {
         </View>
 
         <View style={{ marginTop: 28 }}><Label>MUSIC SOURCES</Label></View>
-        <Text style={{ color: color.dim, fontSize: 14, marginTop: 6 }}>Songs on your phone are always on. Turn on more below, then use Search.</Text>
+        <Text style={{ color: color.dim, fontSize: 14, marginTop: 6 }}>YouTube Music and SoundCloud work without setup. The sources below are optional.</Text>
         <Divider />
-        <ToggleRow title="AUDIUS" desc="Free streaming from independent artists. No account needed." value={audiusOn}
-          onChange={v => { setAudiusOn(v); void setAudius(v); }} />
-        <Divider />
-
         <View style={{ marginTop: 20, marginBottom: 10 }}><Label>JAMENDO</Label></View>
         <Field value={jmId} hint="Client ID" onChange={v => { setJmId(v); void kv.set('jm_client', v); }} />
         <Text style={help}>Free licensed music. Get a Client ID at developer.jamendo.com.</Text>
@@ -583,19 +572,6 @@ export function SettingsScreen({ status, onTestServer, onExport, onRestore }: {
         <View style={{ marginTop: 20, marginBottom: 10 }}><Label>FUNKWHALE</Label></View>
         <Field value={fwUrl} hint="Public instance, e.g. https://music.example.org" onChange={v => { setFwUrl(v); void kv.set('fw_url', v); }} />
         <Text style={help}>Searches playable tracks hosted by this Funkwhale server. Use an instance you trust; public catalog availability depends on that server.</Text>
-
-        <View style={{ marginTop: 20, marginBottom: 6 }}><Label>YOUR SERVER</Label></View>
-        <View style={{ flexDirection: 'row', marginBottom: 6 }}>
-          <Btn label={`TYPE: ${srvKind === 'jellyfin' ? 'JELLYFIN' : 'NAVIDROME / SUBSONIC'}`}
-            onPress={() => { const k = srvKind === 'jellyfin' ? 'subsonic' : 'jellyfin'; setSrvKind(k); void kv.set('srv_kind', k); void resetJf(); }} />
-        </View>
-        <Field value={srvUrl} hint="Address, e.g. http://192.168.1.5:4533" onChange={v => { setSrvUrl(v); void kv.set('srv_url', v); void resetJf(); }} />
-        <View style={{ height: 8 }} />
-        <Field value={srvUser} hint="Username" onChange={v => { setSrvUser(v); void kv.set('srv_user', v); void resetJf(); }} />
-        <View style={{ height: 8 }} />
-        <Field value={srvPass} hint="Password" secure onChange={v => { setSrvPass(v); void (v ? secret.set('srv_pass', v) : secret.del('srv_pass')); void resetJf(); }} />
-        <View style={{ flexDirection: 'row', marginTop: 4 }}><Btn label="TEST SERVER" accent onPress={onTestServer} /></View>
-        <Text style={help}>Works with Navidrome and other Subsonic servers, or Jellyfin. http:// addresses work on your home network.</Text>
 
         <View style={{ marginTop: 20, marginBottom: 10 }}><Label>MUSIXMATCH LYRICS</Label></View>
         <Field value={mxmKey} hint="Musixmatch API key" onChange={v => { setMxmKey(v); void (v ? secret.set('mxm_key', v) : secret.del('mxm_key')); }} />
