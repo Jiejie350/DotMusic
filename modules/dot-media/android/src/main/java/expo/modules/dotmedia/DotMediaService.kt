@@ -36,7 +36,7 @@ class DotMediaService : Service() {
   }
 
   override fun onDestroy() {
-    if (listening) { try { unregisterReceiver(screen) } catch (_: Throwable) { } listening = false }
+    if (listening) { try { unregisterReceiver(screen) } catch (_: Throwable) { }; listening = false }
     DotMediaCore.running = false
     super.onDestroy()
   }

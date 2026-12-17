@@ -42,7 +42,7 @@ class LockLyricsActivity : Activity() {
     prev = label(16f, 0x66FFFFFF, false)
     cur = label(30f, Color.WHITE, true)
     next = label(16f, 0x66FFFFFF, false)
-    meta = label(13f, 0x99FFFFFF, false)
+    meta = label(13f, 0x99FFFFFF.toInt(), false)
     val hint = label(11f, 0x55FFFFFF, false).apply { text = "Tap to close" }
 
     val column = LinearLayout(this).apply {
