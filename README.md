@@ -87,3 +87,16 @@ This update expands lyrics presentation, immersive artwork, queue rows, and play
 
 ## v1.7.0
 - Offline downloads for YouTube Music and SoundCloud songs (player > Download, listed under Your library > Downloads). Files stay in app storage and are removed on uninstall. HLS-only tracks cannot be downloaded.
+
+## v1.7.2
+- Covers: local songs now get real cover images (embedded art or album art, cached in app storage) because Android 10+ no longer serves the old album-art URLs. Missing ones fall back to an online lookup.
+- Artist: read from the file tags, then the "Artist - Title" file name, then an online lookup by title and length. Results are remembered between launches.
+- Lock screen: the current lyric now sits on the title line (song and artist move to the second line), which always-on displays tend to show.
+- Lyrics: the artist is resolved before lyrics are searched, LRCLIB also searches without an artist, and cover art now reaches the lock screen for local songs.
+- Notification: new native module `dot-media` draws the playback notification and lock screen card with Previous / Play-Pause / Next buttons (and a seek bar). It replaces expo-audio's lock screen card; if a build lacks the module, the old card is used.
+- Search: the source buttons are gone. Every search runs across YouTube Music, SoundCloud and any other enabled source automatically.
+- Home: "Search across sources" is replaced by YouTube Music shelves (Famous albums, New albums, Community playlists, Throwbacks). Tap one to see its tracks and play.
+- Song menu: the "···" on song rows (home, search, album/playlist pages) now opens a menu: Play next, Add to queue, Save, Add to playlist, Download.
+- Player: the Save / + List / Lyrics / Source / Download buttons are one strip that scrolls sideways.
+- Lyrics source picker moved from the player to the lyrics page (SOURCE button, top right).
+- Lyrics: two new sources, SIMPMUSIC (looks up YouTube Music songs by video id, so no guessing) and QQ MUSIC. Every result from every source is now checked against the song's title, artist and length, and synced lyrics that run past the end of the song are rejected. Earlier saved lyrics (some were the wrong song) are ignored and fetched again.

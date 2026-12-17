@@ -14,9 +14,11 @@ export const secret = {
 };
 
 export const PROVIDERS = [
+  { id: 'simpmusic', name: 'SIMPMUSIC (YT)' },
   { id: 'lrclib', name: 'LRCLIB' },
   { id: 'lrcmux', name: 'LRCMUX' },
   { id: 'netease', name: 'NETEASE' },
+  { id: 'qq', name: 'QQ MUSIC' },
   { id: 'kugou', name: 'KUGOU' },
   { id: 'lyricsovh', name: 'LYRICS.OVH (PLAIN)' },
   { id: 'musixmatch', name: 'MUSIXMATCH (PLAIN)' },
@@ -28,7 +30,7 @@ export const prefs = {
   lineBar: false,
   artworkLookup: true,
   syncedLyrics: true, blurLyrics: true,
-  providers: { lrclib: true, lrcmux: true, netease: true, kugou: true, lyricsovh: true, musixmatch: true } as Record<string, boolean>,
+  providers: { simpmusic: true, lrclib: true, lrcmux: true, netease: true, qq: true, kugou: true, lyricsovh: true, musixmatch: true } as Record<string, boolean>,
 };
 
 export async function loadPrefs() {

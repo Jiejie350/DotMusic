@@ -6,9 +6,9 @@ import { color, GUTTER, mono } from './theme';
 import { Decrypt } from './motion';
 import { canDownload, download, loadDownloads, removeDownload, useDownloads } from './downloads';
 import { Btn, CircleBtn, CrossFade, DotBar, EasedFade, Field, Hang, Label, Row, Sheet, StatusLine, ToggleRow } from './ui';
-import { chooseSource, cycleSleep, jumpTo, seek, seekMs, skip, syncLock, toggle, usePlayer } from './player';
+import { chooseSource, cycleSleep, enqueue, jumpTo, seek, seekMs, skip, syncLock, toggle, usePlayer } from './player';
 import { kv, secret, PROVIDERS, prefs, setLineBar, setLockLyrics, setProvider, setArtworkLookup } from './store';
-import { search, type SourceId } from './sources';
+import { browse, collectionTracks, search, type Collection } from './sources';
 import { matchSong } from './importer';
 import { addToList, deleteList, isFav, newList, removeFromList, toggleFav, useUserData } from './userdata';
 import type { Album, Song, Status } from './types';
@@ -31,16 +31,141 @@ export function Header({ left, children }: { left: string; children?: React.Reac
   );
 }
 
-export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpenPlayer }: {
-  songs: Song[]; denied: boolean; onPlay: (i: number) => void; onSearch: () => void;
-  onYours: () => void; onOpenPlayer: () => void;
+function SongMenu({ song, onClose }: { song: Song | null; onClose: () => void }) {
+  const ud = useUserData();
+  const dl = useDownloads();
+  const [view, setView] = useState<'menu' | 'list'>('menu');
+  const [name, setName] = useState('');
+  useEffect(() => { void loadDownloads(); setView('menu'); setName(''); }, [song?.id]);
+  if (!song) return null;
+  const fav = isFav(ud, song.id);
+  const item = (title: string, sub: string, run: () => void, keepOpen = false) => (
+    <Row key={title} onPress={() => { run(); if (!keepOpen) onClose(); }}>
+      <Text style={{ color: color.text, fontSize: 15, fontWeight: '700' }}>{title}</Text>
+      <Label style={{ marginTop: 3 }}>{sub.toUpperCase()}</Label>
+    </Row>
+  );
+  return (
+    <Sheet visible title={view === 'list' ? 'ADD TO PLAYLIST' : song.title.slice(0, 30).toUpperCase()} onClose={onClose}>
+      <ScrollView keyboardShouldPersistTaps="handled">
+        {view === 'menu' ? (
+          <View>
+            {item('Play next', 'After the current song', () => enqueue(song, true))}
+            {item('Add to queue', 'At the end', () => enqueue(song, false))}
+            {item(fav ? 'Remove from saved' : 'Save', fav ? 'Saved in your library' : 'Add to your library', () => toggleFav(song))}
+            {item('Add to playlist', 'Pick or create one', () => setView('list'), true)}
+            {canDownload(song) ? (
+              song.id in dl.busy ? item(`Downloading ${dl.busy[song.id]}%`, 'Please wait', () => {}, true)
+                : dl.saved[song.id] ? item('Downloaded', 'Tap to remove the offline copy', () => confirmDelete(`the download of ${song.title}`, () => void removeDownload(song.id)))
+                : item('Download', 'Keep it for offline', () => void download(song))
+            ) : null}
+          </View>
+        ) : (
+          <View>
+            {ud.lists.map(l => item(l.name, `${l.songs.length} songs`, () => addToList(l.id, song)))}
+            <View style={{ marginTop: 12 }}>
+              <Field value={name} hint="New playlist name" onChange={setName} />
+              <View style={{ flexDirection: 'row', marginTop: 6 }}>
+                <Btn label="CREATE AND ADD" accent onPress={() => { if (name.trim()) { addToList(newList(name.trim()), song); onClose(); } }} />
+              </View>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+const Dots = ({ onPress }: { onPress: () => void }) => (
+  <Pressable onPress={e => { e.stopPropagation(); onPress(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="More options" style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
+    <Text style={{ color: color.dim, fontSize: 22 }}>···</Text>
+  </Pressable>
+);
+
+const SHELVES = [
+  { title: 'Famous albums', kind: 'albums', q: 'greatest albums of all time' },
+  { title: 'New albums', kind: 'albums', q: 'new albums 2026' },
+  { title: 'Community playlists', kind: 'playlists', q: 'popular community playlists' },
+  { title: 'Throwbacks', kind: 'playlists', q: 'throwback hits playlist' },
+] as const;
+
+function Shelf({ title, kind, q, onOpen }: { title: string; kind: 'albums' | 'playlists'; q: string; onOpen: (c: Collection) => void }) {
+  const [items, setItems] = useState<Collection[]>([]);
+  useEffect(() => { let live = true; browse(kind, q).then(r => { if (live && typeof r !== 'string') setItems(r); }); return () => { live = false; }; }, [kind, q]);
+  if (!items.length) return null;
+  return (
+    <View style={{ marginTop: 25 }}>
+      <Text style={{ color: color.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, paddingHorizontal: GUTTER, marginBottom: 12 }}>{title}</Text>
+      <FlatList horizontal data={items} keyExtractor={c => c.id} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER }}
+        renderItem={({ item }) => (
+          <Pressable onPress={() => onOpen(item)} style={{ width: 128, marginRight: 12 }}>
+            <View style={{ width: 128, height: 128, borderRadius: 14, backgroundColor: color.surface, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+              {item.art ? <Image source={{ uri: item.art }} style={{ width: 128, height: 128 }} /> : <Text style={{ color: color.dim, fontSize: 28 }}>♫</Text>}
+            </View>
+            <Text numberOfLines={1} style={{ color: color.text, fontSize: 13, fontWeight: '700', marginTop: 8 }}>{item.title}</Text>
+            <Text numberOfLines={1} style={{ color: color.dim, fontSize: 11, marginTop: 2 }}>{item.artist}</Text>
+          </Pressable>
+        )} />
+    </View>
+  );
+}
+
+export function CollectionScreen({ c, onPlay, onBack }: { c: Collection; onPlay: (list: Song[], i: number) => void; onBack: () => void }) {
+  const [songs, setSongs] = useState<Song[]>([]);
+  const [menu, setMenu] = useState<Song | null>(null);
+  const [status, setStatus] = useState<Status>({ kind: 'busy', text: 'Loading…' });
+  useEffect(() => {
+    let live = true;
+    collectionTracks(c).then(r => {
+      if (!live) return;
+      if (typeof r === 'string') setStatus({ kind: 'error', text: `Couldn't load this: ${r}` });
+      else { setSongs(r); setStatus(r.length ? { kind: '', text: '' } : { kind: 'error', text: 'Nothing in here.' }); }
+    });
+    return () => { live = false; };
+  }, [c.url]);
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={Pad}>
+        <View style={{ flexDirection: 'row', paddingTop: 12 }}><Btn label="BACK" onPress={onBack} /></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16 }}>
+          {c.art ? <Image source={{ uri: c.art }} style={{ width: 96, height: 96, borderRadius: 14, marginRight: 14, backgroundColor: color.surface }} /> : null}
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={3} style={{ color: color.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.6 }}>{c.title}</Text>
+            <Label style={{ marginTop: 5 }}>{`${c.artist || 'YT MUSIC'} · ${c.kind === 'albums' ? 'ALBUM' : 'PLAYLIST'}`.toUpperCase()}</Label>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', marginTop: 14 }}>
+          <Btn label="PLAY ALL" accent onPress={() => songs.length && onPlay(songs, 0)} />
+        </View>
+        <StatusLine s={status} />
+      </View>
+      <FlatList data={songs} keyExtractor={(s, i) => s.id + i} style={{ marginTop: 8 }} contentContainerStyle={{ paddingBottom: 24 }}
+        renderItem={({ item, index }) => (
+          <Row onPress={() => onPlay(songs, index)}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ color: color.text, fontSize: 15, fontWeight: '700' }}>{item.title}</Text>
+                <Label style={{ marginTop: 3 }}>{`${item.artist} · ${fmt(item.durationMs)}`.toUpperCase()}</Label>
+              </View>
+              <Dots onPress={() => setMenu(item)} />
+            </View>
+          </Row>
+        )} />
+      <SongMenu song={menu} onClose={() => setMenu(null)} />
+    </View>
+  );
+}
+
+export function LibraryScreen({ songs, denied, onPlay, onYours, onOpenPlayer, onOpenCollection }: {
+  songs: Song[]; denied: boolean; onPlay: (i: number) => void;
+  onYours: () => void; onOpenPlayer: () => void; onOpenCollection: (c: Collection) => void;
 }) {
   const p = usePlayer();
+  const [menu, setMenu] = useState<Song | null>(null);
   const featured = songs[0];
   const y = useRef(new Animated.Value(0)).current;
   const quick = [
     { title: 'Your library', sub: 'Saved music & playlists', glyph: '▤', action: onYours },
-    { title: 'Find something', sub: 'Search across sources', glyph: '⌕', action: onSearch },
   ];
   return (
     <View style={{ flex: 1 }}>
@@ -79,6 +204,8 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
               </LinearGradient>
             </View>
 
+            {SHELVES.map(sh => <Shelf key={sh.title} title={sh.title} kind={sh.kind} q={sh.q} onOpen={onOpenCollection} />)}
+
             <View style={{ paddingHorizontal: GUTTER, marginTop: 25 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <Text style={{ color: color.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>Jump back in</Text>
@@ -97,7 +224,6 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
 
             <View style={{ paddingHorizontal: GUTTER, marginTop: 27, marginBottom: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <Text style={{ color: color.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3 }}>On this device</Text>
-              <Pressable onPress={onSearch}><Label tint={color.accentText} size={10}>EXPLORE SOURCES  ↗</Label></Pressable>
             </View>
             {denied ? <View style={{ paddingHorizontal: GUTTER }}><StatusLine s={{ kind: 'error', text: 'Allow music access, or no songs can show.' }} /></View>
               : songs.length === 0 ? <View style={{ paddingHorizontal: GUTTER, paddingVertical: 20, borderRadius: 15, marginHorizontal: GUTTER, marginTop: 8, backgroundColor: color.surface }}><Text style={{ color: color.text, fontSize: 14, fontWeight: '700' }}>No local tracks yet</Text><Text style={{ color: color.dim, fontSize: 12, marginTop: 5 }}>Music stored on your device will appear here.</Text></View> : null}
@@ -112,7 +238,7 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
               <Text numberOfLines={1} style={{ color: color.text, fontSize: 14, fontWeight: '700' }}>{item.title}</Text>
               <Text numberOfLines={1} style={{ color: color.dim, fontSize: 12, marginTop: 4 }}>{item.artist}</Text>
             </View>
-            <Text style={{ color: color.dim, fontSize: 20 }}>···</Text>
+            <Dots onPress={() => setMenu(item)} />
           </Pressable>
         )}
       />
@@ -133,6 +259,7 @@ export function LibraryScreen({ songs, denied, onPlay, onSearch, onYours, onOpen
           <View style={{ height: 2, backgroundColor: '#555555', marginTop: 9, borderRadius: 2 }}><View style={{ width: `${p.dur ? Math.min(100, p.pos / p.dur * 100) : 0}%`, height: 2, backgroundColor: color.accent }} /></View>
         </Pressable>
       ) : null}
+      <SongMenu song={menu} onClose={() => setMenu(null)} />
     </View>
   );
 }
@@ -145,7 +272,7 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
   const ud = useUserData();
   const dl = useDownloads();
   useEffect(() => { void loadDownloads(); }, []);
-  const [panel, setPanel] = useState<'' | 'source' | 'list'>('');
+  const [panel, setPanel] = useState<'' | 'list'>('');
   const [newName, setNewName] = useState('');
   const [immersive, setImmersive] = useState(false);
   const [liveBackground, setLiveBackground] = useState(true);
@@ -160,19 +287,6 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
       <View style={blurStyle(2)}><Hang text={p.next} size={16} tint={color.dim} /></View>
     </View>
   ), [p.prev, p.cur, p.next]);
-
-  const sources = [{ id: 'auto', name: 'AUTO' }, ...PROVIDERS];
-  const sub = (id: string) => {
-    if (id === 'auto') return 'Tries every enabled source in order';
-    const st = p.lyr[id];
-    return st === 'found' ? 'Saved on this phone · tap to view' : st === 'none' ? 'Not found · tap to retry'
-      : st === 'busy' ? 'Searching…' : 'Tap to search';
-  };
-  const mark = (id: string) => {
-    if (id === 'auto') return p.active ? '✓' : Object.values(p.lyr).includes('busy') ? '…' : '○';
-    const st = p.lyr[id];
-    return st === 'found' ? '✓' : st === 'none' ? '✕' : st === 'busy' ? '…' : '○';
-  };
 
   return (
     <View style={{ flex: 1, ...Pad, backgroundColor: liveBackground ? '#0A0A0A' : color.bg }}>
@@ -203,46 +317,25 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
         <Label>{fmt(p.pos)}</Label><Label>{fmt(p.dur)}</Label>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        style={{ marginTop: 8, marginHorizontal: -GUTTER, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: GUTTER, alignItems: 'center' }}>
         <Btn label={fav ? '♥ SAVED' : '♡ SAVE'} accent={fav} onPress={() => song && toggleFav(song)} />
         <Btn label="+ LIST" onPress={() => setPanel('list')} />
         <Btn label="LYRICS" onPress={onLyrics} />
-        <Btn label="SOURCE" onPress={() => setPanel('source')} />
-      </View>
-      {song && canDownload(song) ? (
-        <View style={{ alignItems: 'center', marginTop: 4 }}>
-          {song.id in dl.busy
+        {song && canDownload(song) ? (
+          song.id in dl.busy
             ? <Btn label={`DOWNLOADING ${dl.busy[song.id]}%`} accent onPress={() => {}} />
             : dl.saved[song.id]
               ? <Btn label="✓ DOWNLOADED" accent onPress={() => confirmDelete(`the download of ${song.title}`, () => void removeDownload(song.id))} />
-              : <Btn label="↓ DOWNLOAD" onPress={() => void download(song)} />}
-          {dl.errors[song.id] ? <StatusLine s={{ kind: 'error', text: dl.errors[song.id] }} /> : null}
-        </View>
-      ) : null}
+              : <Btn label="↓ DOWNLOAD" onPress={() => void download(song)} />
+        ) : null}
+      </ScrollView>
+      {song && dl.errors[song.id] ? <StatusLine s={{ kind: 'error', text: dl.errors[song.id] }} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 18 }}>
         <CircleBtn size={60} kind="prev" onPress={() => skip(-1)} label="Previous" />
         <CircleBtn size={84} filled kind={p.playing ? 'pause' : 'play'} onPress={toggle} label={p.playing ? 'Pause' : 'Play'} />
         <CircleBtn size={60} kind="next" onPress={() => skip(1)} label="Next" />
       </View>
-
-      <Sheet visible={panel === 'source'} title="LYRICS SOURCE" onClose={() => setPanel('')}>
-        <Text style={{ color: color.dim, fontSize: 14, marginBottom: 10 }}>Tap a source to search it and switch to it.</Text>
-        <ScrollView>
-          {sources.map(s => {
-            const live = s.id === 'auto' ? p.source === 'auto' : p.active === s.id;
-            return (
-              <Pressable key={s.id} onPress={() => chooseSource(s.id, p.lyr[s.id] !== 'found')} focusable accessibilityRole="button"
-                style={{ flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 8, borderRadius: 15, backgroundColor: live ? '#211A1C' : color.bg, borderWidth: 1, borderColor: live ? color.accentText : color.line }}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Label tint={color.text} size={13}>{`${s.name}${s.id === 'auto' ? '' : '  SYNC'}${live ? '  ACTIVE' : ''}`}</Label>
-                  <Text style={{ color: color.dim, fontSize: 14, marginTop: 4 }}>{sub(s.id)}</Text>
-                </View>
-                <Label tint={color.text} size={16}>{mark(s.id)}</Label>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </Sheet>
 
       <Sheet visible={panel === 'list'} title="ADD TO PLAYLIST" onClose={() => setPanel('')}>
         <ScrollView>
@@ -270,6 +363,19 @@ export function LyricsScreen({ onBack }: { onBack: () => void }) {
   const p = usePlayer();
   const [canvas, setCanvas] = useState(false);
   useEffect(() => { kv.get('pref_canvasLyrics').then(v => setCanvas(v === '1')); }, []);
+  const [panel, setPanel] = useState(false);
+  const sources = [{ id: 'auto', name: 'AUTO' }, ...PROVIDERS];
+  const sub = (id: string) => {
+    if (id === 'auto') return 'Tries every enabled source in order';
+    const st = p.lyr[id];
+    return st === 'found' ? 'Saved on this phone · tap to view' : st === 'none' ? 'Not found · tap to retry'
+      : st === 'busy' ? 'Searching…' : 'Tap to search';
+  };
+  const mark = (id: string) => {
+    if (id === 'auto') return p.active ? '✓' : Object.values(p.lyr).includes('busy') ? '…' : '○';
+    const st = p.lyr[id];
+    return st === 'found' ? '✓' : st === 'none' ? '✕' : st === 'busy' ? '…' : '○';
+  };
   const ys = useRef<number[]>([]);
   const sv = useRef<ScrollView>(null);
   useEffect(() => {
@@ -280,12 +386,14 @@ export function LyricsScreen({ onBack }: { onBack: () => void }) {
     <View style={{ flex: 1 }}>
       <View style={{ ...Pad, flexDirection: 'row', alignItems: 'center', paddingTop: 12 }}>
         <Btn label="BACK" onPress={onBack} />
+        <View style={{ flex: 1 }} />
+        <Btn label={p.active ? `SOURCE · ${(PROVIDERS.find(x => x.id === p.active)?.name ?? '').split(' ')[0]}` : 'SOURCE'} onPress={() => setPanel(true)} />
       </View>
       <View style={{ flex: 1 }}>
         {canvas && p.song?.art ? <Image source={{ uri: p.song.art }} blurRadius={18} style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.22 }} /> : null}
         <ScrollView ref={sv} contentContainerStyle={{ paddingHorizontal: GUTTER, paddingVertical: 80 }}>
           {p.lines.length === 0
-            ? <Label lines={3}>No lyrics found yet. Open SOURCE on the player to try another provider.</Label>
+            ? <Label lines={3}>No lyrics found yet. Tap SOURCE to try another provider.</Label>
             : p.plainLyrics
               ? <View>{p.lines.map((l, i) => <View key={i} style={{ paddingVertical: 3 }}><Hang text={l.text} size={18} tint={color.text} /></View>)}</View>
               : p.lines.map((l, i) => (
@@ -298,6 +406,24 @@ export function LyricsScreen({ onBack }: { onBack: () => void }) {
         <EasedFade at="top" h={48} />
         <EasedFade at="bottom" h={48} />
       </View>
+      <Sheet visible={panel} title="LYRICS SOURCE" onClose={() => setPanel(false)}>
+        <Text style={{ color: color.dim, fontSize: 14, marginBottom: 10 }}>Tap a source to search it and switch to it.</Text>
+        <ScrollView>
+          {sources.map(s => {
+            const live = s.id === 'auto' ? p.source === 'auto' : p.active === s.id;
+            return (
+              <Pressable key={s.id} onPress={() => chooseSource(s.id, p.lyr[s.id] !== 'found')} focusable accessibilityRole="button"
+                style={{ flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 8, borderRadius: 15, backgroundColor: live ? '#211A1C' : color.bg, borderWidth: 1, borderColor: live ? color.accentText : color.line }}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Label tint={color.text} size={13}>{`${s.name}${s.id === 'auto' || s.name.includes('PLAIN') ? '' : '  SYNC'}${live ? '  ACTIVE' : ''}`}</Label>
+                  <Text style={{ color: color.dim, fontSize: 14, marginTop: 4 }}>{sub(s.id)}</Text>
+                </View>
+                <Label tint={color.text} size={16}>{mark(s.id)}</Label>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </Sheet>
     </View>
   );
 }
@@ -461,32 +587,27 @@ export function DetailScreen({ album, songs, onPlayLocal, onDelete, onBack, onEr
 
 export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: number) => void; onBack: () => void }) {
   const [q, setQ] = useState('');
-  const [source, setSource] = useState<SourceId>('all');
   const [songs, setSongs] = useState<Song[]>([]);
   const [status, setStatus] = useState<Status>({ kind: '', text: '' });
+  const [menu, setMenu] = useState<Song | null>(null);
   const req = useRef(0);
-  const run = async (query: string, src: SourceId) => {
+  const run = async (query: string) => {
     const mine = ++req.current;
-    setStatus({ kind: 'busy', text: query ? 'Searching…' : 'Loading what is popular…' });
-    const r = await search(query.trim(), src);
+    if (!query.trim()) { setSongs([]); setStatus({ kind: '', text: '' }); return; }
+    setStatus({ kind: 'busy', text: 'Searching…' });
+    const r = await search(query.trim(), 'all');
     if (mine !== req.current) return;
     setSongs(r.songs);
     setStatus(r.notes.length || !r.songs.length
       ? { kind: 'error', text: r.notes.join(' ') || 'Nothing found.' }
       : { kind: '', text: '' });
   };
-  useEffect(() => { void run('', 'all'); }, []);
   return (
     <View style={{ flex: 1 }}>
       <View style={Pad}>
         <View style={{ flexDirection: 'row', paddingTop: 12 }}><Btn label="BACK" onPress={onBack} /></View>
         <Title>Search</Title>
-        <Field value={q} hint="Song, artist or album" onChange={setQ} onSubmit={() => run(q, source)} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginTop: 8 }}>
-          {(['all', 'ytmusic', 'soundcloud', 'jamendo', 'funkwhale'] as SourceId[]).map(s => (
-            <Btn key={s} label={s === 'ytmusic' ? 'YT MUSIC' : s.toUpperCase()} accent={source === s} onPress={() => { setSource(s); void run(q, s); }} />
-          ))}
-        </ScrollView>
+        <Field value={q} hint="Song, artist or album" onChange={setQ} onSubmit={() => run(q)} />
         <StatusLine s={status} />
       </View>
       <FlatList data={songs} keyExtractor={s => s.id} style={{ marginTop: 12 }}
@@ -500,9 +621,11 @@ export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: num
                 <Text numberOfLines={1} style={{ color: color.text, fontSize: 15, fontWeight: '700' }}>{item.title}</Text>
                 <Label style={{ marginTop: 3 }}>{`${item.artist}${item.album ? ` · ${item.album}` : ''} · ${item.source ?? ''}`.toUpperCase()}</Label>
               </View>
+              <Dots onPress={() => setMenu(item)} />
             </View>
           </Row>
         )} />
+      <SongMenu song={menu} onClose={() => setMenu(null)} />
     </View>
   );
 }

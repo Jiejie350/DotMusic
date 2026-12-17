@@ -5,8 +5,10 @@ import { cachedIds, fetchFrom, lineIndex, parseLrc, type LyricLine } from './lyr
 import { addHistory } from './userdata';
 import type { Song } from './types';
 import DotYoutube from '../modules/dot-youtube';
+import DotMedia from '../modules/dot-media';
 import { native } from './sources';
 import { localUri } from './downloads';
+import { enrichSong, isUnknownArtist } from './enrichment';
 
 let loadId = 0;
 
@@ -61,27 +63,46 @@ function init() {
       await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' });
       player = createAudioPlayer(null, { updateInterval: 250 });
       player.addListener('playbackStatusUpdate', onStatus);
+      // Buttons on the notification and lock screen.
+      DotMedia?.addListener('onAction', e => {
+        if (e.action === 'next') void skip(1);
+        else if (e.action === 'prev') void skip(-1);
+        else if (e.action === 'play') player?.play();
+        else if (e.action === 'pause') player?.pause();
+        else if (e.action === 'toggle') toggle();
+        else if (e.action === 'seek') seekMs(e.position);
+      });
     })();
   }
   return ready;
 }
 
-const meta = (song: Song, artist: string) => ({
-  title: song.title, artist, albumTitle: song.album,
-  ...(song.art && song.art.startsWith('http') ? { artworkUrl: song.art } : {}),
+const meta = (song: Song, artist: string, title = song.title) => ({
+  title, artist, albumTitle: song.album,
+  ...(song.art && /^(https?|file):/.test(song.art) ? { artworkUrl: song.art } : {}),
 });
 
 /**
  * The lock screen card shows title + artist. With "Lock screen lyrics" on, the artist field
  * carries the current lyric line; with it off (or no lyrics) it shows the real artist.
  */
-export function syncLock(cur = state.cur) {
+export function syncLock(cur = state.cur, force = false) {
   const song = state.song;
   if (!song || !player) return;
-  const want = prefs.lockLyrics && cur ? cur : song.artist;
-  if (want === lockArtist) return;
-  lockArtist = want;
-  try { player.updateLockScreenMetadata(meta(song, want)); } catch { /* ignore */ }
+  // Always-on displays often show only the title line, so the lyric goes there, and the
+  // song and artist move to the second line. With lyrics off it is the normal title/artist.
+  const lyric = prefs.lockLyrics && cur ? cur : '';
+  const title = lyric || song.title;
+  const artist = lyric ? `${song.title} · ${song.artist}` : song.artist;
+  const key = `${title}\n${artist}\n${state.playing}\n${song.art ?? ''}\n${Math.round(state.dur / 1000)}`;
+  if (!force && key === lockArtist) return;
+  lockArtist = key;
+  const art = song.art && /^(https?|file):/.test(song.art) ? song.art : '';
+  if (DotMedia) {
+    try { DotMedia.update({ title, artist, album: song.album, art, playing: state.playing, positionMs: state.pos, durationMs: state.dur }); } catch { /* ignore */ }
+    return;
+  }
+  try { player.updateLockScreenMetadata(meta(song, artist, title)); } catch { /* ignore */ }
 }
 
 function onStatus(s: any) {
@@ -128,7 +149,7 @@ async function load(i: number) {
   qi = ((i % queue.length) + queue.length) % queue.length;
   const song = queue[qi];
   lines = [];
-  lockArtist = song.artist;
+  lockArtist = '';
   const source = (await kv.get('src:' + song.id)) || 'auto';
   emit({
     song, queue, qi, pos: 0, dur: song.durationMs, prev: '', cur: '', next: '', lines: [], idx: -1,
@@ -141,9 +162,23 @@ async function load(i: number) {
   if (!uri) { emit({ loading: false, playing: false, error: "Couldn't play this song. Try another result." }); return; }
   emit({ loading: false });
   player.replace({ uri });
-  player.setActiveForLockScreen(true, meta(song, song.artist));
+  if (!DotMedia) player.setActiveForLockScreen(true, meta(song, song.artist));
   player.play();
-  void startLyrics(song, source, false);
+  syncLock('', true);
+  void (async () => {
+    // Lyrics are looked up by artist, so work the artist out first when the file has none.
+    let found = song;
+    if (isUnknownArtist(song.artist)) {
+      try { found = await enrichSong(song, false); } catch { /* keep what we have */ }
+      if (mine !== loadId) return;
+      if (found.artist !== song.artist) {
+        queue[qi] = found; lockArtist = '';
+        emit({ song: found, queue: [...queue] });
+        syncLock(state.cur, true);
+      }
+    }
+    await startLyrics(found, source, false);
+  })();
 }
 
 export async function playQueue(songs: Song[], index: number) {
@@ -151,10 +186,17 @@ export async function playQueue(songs: Song[], index: number) {
   await load(index);
 }
 export const skip = (d: number) => load(qi + d);
+/** Adds a song right after the current one, or to the end of the queue. */
+export function enqueue(song: Song, next: boolean) {
+  if (!queue.length) { queue = [song]; void load(0); return; }
+  const at = next ? qi + 1 : queue.length;
+  queue = [...queue.slice(0, at), song, ...queue.slice(at)];
+  emit({ queue });
+}
 export const jumpTo = (i: number) => load(i);
 export const toggle = () => { if (!player) return; if (state.playing) player.pause(); else player.play(); };
-export const seek = (frac: number) => { void player?.seekTo((frac * state.dur) / 1000); };
-export const seekMs = (ms: number) => { void player?.seekTo(ms / 1000); };
+export const seek = (frac: number) => { void player?.seekTo((frac * state.dur) / 1000)?.then?.(() => syncLock(state.cur, true)); };
+export const seekMs = (ms: number) => { void player?.seekTo(ms / 1000)?.then?.(() => syncLock(state.cur, true)); };
 
 /** Pick where this song's lyrics come from. Remembered per song. retry skips the saved copy. */
 export async function chooseSource(id: string, retry: boolean) {

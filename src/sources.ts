@@ -119,3 +119,33 @@ export async function search(query: string, source: SourceId): Promise<{ songs: 
   if (!query && source === 'all' && !found) notes.push('Type a song or artist to search.');
   return { songs: [...main.ytmusic, ...main.soundcloud, ...await enrichSongs(songs, prefs.artworkLookup)], notes: main.ytmusic.length ? [] : notes };
 }
+
+
+// ---- Home page shelves: famous albums and community playlists from YouTube Music ----
+export type Collection = { id: string; title: string; artist: string; art?: string; url: string; kind: 'albums' | 'playlists' };
+const shelfCache = new Map<string, Collection[]>();
+
+export async function browse(kind: 'albums' | 'playlists', query: string): Promise<Collection[] | string> {
+  if (!DotYoutube?.browse) return 'the native module is missing from this APK';
+  const key = `${kind}|${query}`;
+  const hit = shelfCache.get(key);
+  if (hit) return hit;
+  try {
+    const seen = new Set<string>();
+    const out = (await DotYoutube.browse(kind, query))
+      .filter(x => x.url && x.title && !seen.has(x.url) && !!seen.add(x.url))
+      .map((x): Collection => ({ id: x.url, title: x.title, artist: x.artist.replace(/ - Topic$/, ''), art: x.art || undefined, url: x.url, kind }));
+    if (out.length) shelfCache.set(key, out);
+    return out;
+  } catch (e: any) { return String(e?.message ?? e).slice(0, 180); }
+}
+
+export async function collectionTracks(c: Collection): Promise<Song[] | string> {
+  if (!DotYoutube?.tracks) return 'the native module is missing from this APK';
+  try {
+    return (await DotYoutube.tracks(c.url)).map((t): Song => ({
+      id: 'ytm:' + t.url, title: t.title, artist: t.artist.replace(/ - Topic$/, '') || c.artist, album: c.kind === 'albums' ? c.title : '',
+      durationMs: t.durationMs, uri: t.url, source: 'YT MUSIC', art: t.art || c.art,
+    }));
+  } catch (e: any) { return String(e?.message ?? e).slice(0, 180); }
+}

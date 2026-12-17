@@ -10,6 +10,8 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -51,6 +53,36 @@ class DotYoutubeModule : Module() {
         else service.getSearchExtractor(query, listOf("music_songs"), "")
       extractor.fetchPage()
       extractor.initialPage.items.filterIsInstance<StreamInfoItem>().take(25).map {
+        mapOf(
+          "url" to it.url,
+          "title" to it.name,
+          "artist" to (it.uploaderName ?: ""),
+          "durationMs" to (it.duration.coerceAtLeast(0) * 1000).toDouble(),
+          "art" to (it.thumbnails.maxByOrNull { t -> t.height }?.url ?: "")
+        )
+      }
+    }
+
+    // Albums or playlists from YouTube Music search, for the home page shelves.
+    AsyncFunction("browse") { kind: String, query: String ->
+      service // initialises NewPipe
+      val filter = if (kind == "albums") "music_albums" else "music_playlists"
+      val extractor = service.getSearchExtractor(query, listOf(filter), "")
+      extractor.fetchPage()
+      extractor.initialPage.items.filterIsInstance<PlaylistInfoItem>().take(15).map {
+        mapOf(
+          "url" to it.url,
+          "title" to it.name,
+          "artist" to (it.uploaderName ?: ""),
+          "art" to (it.thumbnails.maxByOrNull { t -> t.height }?.url ?: "")
+        )
+      }
+    }
+
+    // Tracks inside an album or playlist (first page, up to 100).
+    AsyncFunction("tracks") { url: String ->
+      service // initialises NewPipe
+      PlaylistInfo.getInfo(service, url).relatedItems.filterIsInstance<StreamInfoItem>().take(100).map {
         mapOf(
           "url" to it.url,
           "title" to it.name,

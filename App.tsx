@@ -5,19 +5,21 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { color } from './src/theme';
 import { DotGrid, Enter } from './src/motion';
 import { loadPrefs, loadAlbums, saveAlbums } from './src/store';
-import { loadSongs, requestAccess } from './src/library';
+import { fillMetadata, loadSongs, requestAccess } from './src/library';
+import { applyLocalMeta, enrichLocal } from './src/enrichment';
 import { playQueue } from './src/player';
 import { importFromText } from './src/importer';
 import { secret } from './src/store';
-import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, SettingsScreen, YoursScreen } from './src/screens';
+import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, CollectionScreen, SettingsScreen, YoursScreen } from './src/screens';
 import * as Clipboard from 'expo-clipboard';
 import { loadUserData, restore, snapshot } from './src/userdata';
 import type { Album, Song, Status } from './src/types';
+import type { Collection } from './src/sources';
 
-type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail' | 'search' | 'yours' | 'lyrics' | 'queue';
+type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail' | 'search' | 'yours' | 'lyrics' | 'queue' | 'collection';
 const BACK: Record<Screen, Screen> = {
   library: 'library', player: 'library', settings: 'library', search: 'library', yours: 'library',
-  albums: 'yours', detail: 'albums', lyrics: 'player', queue: 'player',
+  albums: 'yours', detail: 'albums', lyrics: 'player', queue: 'player', collection: 'library',
 };
 
 export default function App() {
@@ -26,6 +28,7 @@ export default function App() {
   const [denied, setDenied] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
   const [openId, setOpenId] = useState('');
+  const [coll, setColl] = useState<Collection | null>(null);
   const [status, setStatus] = useState<Status>({ kind: '', text: '' });
 
   useEffect(() => {
@@ -36,7 +39,14 @@ export default function App() {
       // Clear logins left behind by older versions (Spotify, Navidrome, Jellyfin).
       for (const k of ['sp_access', 'sp_refresh', 'sp_exp', 'srv_pass', 'jf_token', 'jf_uid']) secret.del(k).catch(() => {});
       try {
-        if (await requestAccess()) setSongs(await loadSongs()); else setDenied(true);
+        if (await requestAccess()) {
+          let list = await applyLocalMeta(await loadSongs());
+          setSongs(list);
+          // Covers and artist tags are read from the files after the list is on screen.
+          try { const filled = await fillMetadata(); if (filled) { list = await applyLocalMeta(filled); setSongs(list); } } catch {}
+          // Whatever is still missing is looked up online, a few at a time.
+          try { await enrichLocal(list, setSongs); } catch {}
+        } else setDenied(true);
       } catch (e: any) { setStatus({ kind: 'error', text: String(e?.message ?? e) }); }
     })();
   }, []);
@@ -89,12 +99,13 @@ export default function App() {
           <Enter key={screen}>
           {screen === 'library' && (
             <LibraryScreen songs={songs} denied={denied} onPlay={i => play(songs, i)}
-              onSearch={() => setScreen('search')} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
+              onOpenCollection={c => { setColl(c); setScreen('collection'); }} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
           )}
           {screen === 'player' && <PlayerScreen onBack={() => setScreen('library')} onQueue={() => setScreen('queue')} onLyrics={() => setScreen('lyrics')} />}
           {screen === 'lyrics' && <LyricsScreen onBack={() => setScreen('player')} />}
           {screen === 'queue' && <QueueScreen onBack={() => setScreen('player')} />}
           {screen === 'yours' && <YoursScreen onPlay={play} onAlbums={() => setScreen('albums')} onBack={() => setScreen('library')} />}
+          {screen === 'collection' && coll && <CollectionScreen c={coll} onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'search' && <SearchScreen onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'settings' && (
             <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup}
