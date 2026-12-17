@@ -12,13 +12,12 @@ class DotLibraryModule : Module() {
 
     AsyncFunction("getSongs") {
       val ctx = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
-      val m = MediaStore.Audio.Media
       val out = mutableListOf<Map<String, Any>>()
-      val proj = arrayOf(m._ID, m.TITLE, m.ARTIST, m.ALBUM, m.DURATION, m.ALBUM_ID)
+      val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID)
       ctx.contentResolver.query(
-        m.EXTERNAL_CONTENT_URI, proj,
-        "${m.IS_MUSIC} != 0 AND ${m.DURATION} > 30000", null,
-        "${m.TITLE} COLLATE NOCASE ASC"
+        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj,
+        "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 30000", null,
+        "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
       )?.use { c ->
         while (c.moveToNext()) {
           val id = c.getLong(0)
@@ -30,7 +29,7 @@ class DotLibraryModule : Module() {
               "artist" to artist,
               "album" to (c.getString(3) ?: ""),
               "durationMs" to c.getLong(4),
-              "uri" to ContentUris.withAppendedId(m.EXTERNAL_CONTENT_URI, id).toString(),
+              "uri" to ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),
               "art" to ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), c.getLong(5)).toString()
             )
           )
