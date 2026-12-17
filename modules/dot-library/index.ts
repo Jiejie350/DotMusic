@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 
 export type NativeSong = {
-  id: string; title: string; artist: string; album: string; durationMs: number; uri: string; art?: string; albumId?: number;
+  id: string; title: string; artist: string; album: string; durationMs: number; uri: string; art?: string; albumId?: number; folder?: string;
 };
 
 type Prepared = { covers: Record<string, string>; artists: Record<string, string> };

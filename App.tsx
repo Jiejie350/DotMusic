@@ -7,19 +7,20 @@ import { DotGrid, Enter } from './src/motion';
 import { loadPrefs, loadAlbums, saveAlbums } from './src/store';
 import { fillMetadata, loadSongs, requestAccess } from './src/library';
 import { applyLocalMeta, enrichLocal } from './src/enrichment';
+import { loadAccount } from './src/account';
 import { playQueue } from './src/player';
 import { importFromText } from './src/importer';
 import { secret } from './src/store';
-import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, CollectionScreen, SettingsScreen, YoursScreen } from './src/screens';
+import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, CollectionScreen, SettingsScreen, SignInScreen, YoursScreen } from './src/screens';
 import * as Clipboard from 'expo-clipboard';
 import { loadUserData, restore, snapshot } from './src/userdata';
 import type { Album, Song, Status } from './src/types';
 import type { Collection } from './src/sources';
 
-type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail' | 'search' | 'yours' | 'lyrics' | 'queue' | 'collection';
+type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail' | 'search' | 'yours' | 'lyrics' | 'queue' | 'collection' | 'signin';
 const BACK: Record<Screen, Screen> = {
   library: 'library', player: 'library', settings: 'library', search: 'library', yours: 'library',
-  albums: 'yours', detail: 'albums', lyrics: 'player', queue: 'player', collection: 'library',
+  albums: 'yours', detail: 'albums', lyrics: 'player', queue: 'player', collection: 'library', signin: 'settings',
 };
 
 export default function App() {
@@ -35,6 +36,7 @@ export default function App() {
     (async () => {
       try { await loadPrefs(); } catch {}
       try { await loadUserData(); } catch {}
+      try { await loadAccount(); } catch {}
       try { setAlbums(await loadAlbums()); } catch {}
       // Clear logins left behind by older versions (Spotify, Navidrome, Jellyfin).
       for (const k of ['sp_access', 'sp_refresh', 'sp_exp', 'srv_pass', 'jf_token', 'jf_uid']) secret.del(k).catch(() => {});
@@ -99,18 +101,18 @@ export default function App() {
           <Enter key={screen}>
           {screen === 'library' && (
             <LibraryScreen songs={songs} denied={denied} onPlay={i => play(songs, i)}
-              onOpenCollection={c => { setColl(c); setScreen('collection'); }} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
+              onPlayList={play} onOpenCollection={c => { setColl(c); setScreen('collection'); }} onAccount={() => setScreen('settings')} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
           )}
           {screen === 'player' && <PlayerScreen onBack={() => setScreen('library')} onQueue={() => setScreen('queue')} onLyrics={() => setScreen('lyrics')} />}
           {screen === 'lyrics' && <LyricsScreen onBack={() => setScreen('player')} />}
           {screen === 'queue' && <QueueScreen onBack={() => setScreen('player')} />}
-          {screen === 'yours' && <YoursScreen onPlay={play} onAlbums={() => setScreen('albums')} onBack={() => setScreen('library')} />}
+          {screen === 'yours' && <YoursScreen songs={songs} onPlay={play} onAlbums={() => setScreen('albums')} onSettings={() => setScreen('settings')} onOpenCollection={c => { setColl(c); setScreen('collection'); }} />}
           {screen === 'collection' && coll && <CollectionScreen c={coll} onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'search' && <SearchScreen onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'settings' && (
-            <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup}
-              />
+            <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup} onSignIn={() => setScreen('signin')} />
           )}
+          {screen === 'signin' && <SignInScreen onBack={() => setScreen('settings')} onDone={() => setScreen('library')} />}
           {screen === 'albums' && (
             <AlbumsScreen albums={albums} status={status} onImport={doImport}
               onOpen={id => { setOpenId(id); setScreen('detail'); }} onBack={() => setScreen('yours')} />

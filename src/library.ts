@@ -11,7 +11,7 @@ export async function requestAccess(): Promise<boolean> {
   return res[media as keyof typeof res] === 'granted';
 }
 
-const toSong = (s: NativeSong): Song => ({ id: s.id, title: s.title, artist: s.artist, album: s.album, durationMs: s.durationMs, uri: s.uri, art: s.art });
+const toSong = (s: NativeSong): Song => ({ id: s.id, title: s.title, artist: s.artist, album: s.album, durationMs: s.durationMs, uri: s.uri, art: s.art, folder: s.folder });
 
 export async function loadSongs(): Promise<Song[]> {
   return (await getSongs()).map(toSong);

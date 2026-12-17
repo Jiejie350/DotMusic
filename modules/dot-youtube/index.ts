@@ -7,4 +7,6 @@ export default requireOptionalNativeModule<{
   browse(kind: 'albums' | 'playlists', query: string): Promise<Shelf[]>;
   tracks(url: string): Promise<Hit[]>;
   resolve(url: string): Promise<string>;
+  cookies(url: string): string;
+  clearCookies(): void;
 }>('DotYoutube');

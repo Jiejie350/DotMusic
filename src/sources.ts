@@ -2,6 +2,7 @@ import { kv, prefs } from './store';
 import type { Song } from './types';
 import { enrichSongs } from './enrichment';
 import DotYoutube from '../modules/dot-youtube';
+import { authTracks, watchTracks } from './account';
 
 // ---- YouTube Music and SoundCloud (unofficial, via NewPipeExtractor) ----
 const junk = /\b(cover|remix|karaoke|sped up|slowed|reverb|nightcore|8d)\b/i;
@@ -122,7 +123,7 @@ export async function search(query: string, source: SourceId): Promise<{ songs: 
 
 
 // ---- Home page shelves: famous albums and community playlists from YouTube Music ----
-export type Collection = { id: string; title: string; artist: string; art?: string; url: string; kind: 'albums' | 'playlists' };
+export type Collection = { id: string; title: string; artist: string; art?: string; url: string; kind: 'albums' | 'playlists'; browseId?: string; playlistId?: string };
 const shelfCache = new Map<string, Collection[]>();
 
 export async function browse(kind: 'albums' | 'playlists', query: string): Promise<Collection[] | string> {
@@ -141,6 +142,15 @@ export async function browse(kind: 'albums' | 'playlists', query: string): Promi
 }
 
 export async function collectionTracks(c: Collection): Promise<Song[] | string> {
+  // Shelves that came from a signed-in account are read through that account.
+  if (c.playlistId) {
+    try { return await watchTracks(c.playlistId, c.art ?? ''); }
+    catch (e: any) { return String(e?.message ?? e).slice(0, 180); }
+  }
+  if (c.browseId) {
+    try { return await authTracks(c.browseId, c.art ?? '', c.kind === 'albums' ? c.title : ''); }
+    catch (e: any) { return String(e?.message ?? e).slice(0, 180); }
+  }
   if (!DotYoutube?.tracks) return 'the native module is missing from this APK';
   try {
     return (await DotYoutube.tracks(c.url)).map((t): Song => ({

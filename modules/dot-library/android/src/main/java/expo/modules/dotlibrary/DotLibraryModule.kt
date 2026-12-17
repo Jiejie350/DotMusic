@@ -77,11 +77,13 @@ class DotLibraryModule : Module() {
       val ctx = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
       val out = mutableListOf<Map<String, Any>>()
       val dir = coverDir()
-      val proj = arrayOf(
+      val cols = mutableListOf(
         MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
         MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
         MediaStore.Audio.Media.DISPLAY_NAME
       )
+      if (Build.VERSION.SDK_INT >= 29) cols.add(MediaStore.Audio.Media.RELATIVE_PATH)
+      val proj = cols.toTypedArray()
       ctx.contentResolver.query(
         AUDIO, proj,
         "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 30000", null,
@@ -105,6 +107,8 @@ class DotLibraryModule : Module() {
           }
           if (title.isEmpty()) title = fileName.ifEmpty { "Unknown" }
 
+          val rp = c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+          val folder = if (rp >= 0) (c.getString(rp) ?: "").trimEnd('/').substringAfterLast('/') else ""
           val cover = dir?.let { File(it, coverKey(id, albumId) + ".jpg") }
           val map = mutableMapOf<String, Any>(
             "id" to id.toString(),
@@ -113,7 +117,8 @@ class DotLibraryModule : Module() {
             "album" to (c.getString(3)?.takeIf { !isUnknown(it) && it != "Music" } ?: ""),
             "durationMs" to c.getLong(4),
             "uri" to ContentUris.withAppendedId(AUDIO, id).toString(),
-            "albumId" to albumId.toDouble()
+            "albumId" to albumId.toDouble(),
+            "folder" to folder
           )
           if (cover != null && cover.exists() && cover.length() > 0) map["art"] = Uri.fromFile(cover).toString()
           out.add(map)

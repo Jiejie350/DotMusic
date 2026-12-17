@@ -2,6 +2,7 @@ package expo.modules.dotmedia
 
 import android.app.Notification
 import android.app.NotificationChannel
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -13,6 +14,9 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import java.net.URL
 
 internal object DotMediaCore {
@@ -35,6 +39,36 @@ internal object DotMediaCore {
   private fun s(k: String) = (info[k] as? String).orEmpty()
   private fun n(k: String) = (info[k] as? Number)?.toLong() ?: 0L
   private fun playing() = info["playing"] as? Boolean ?: false
+
+  // What the lock screen overlay shows.
+  fun lyric(k: String) = (info[k] as? String).orEmpty()
+  fun overlayOn() = info["overlay"] as? Boolean ?: false
+
+  /** The screen just turned on. If the phone is locked and music plays, put the lyrics over the lock screen. */
+  fun onScreenOn(ctx: Context) {
+    if (!overlayOn() || !playing()) return
+    val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+    if (!km.isKeyguardLocked) return
+    val intent = Intent(ctx, LockLyricsActivity::class.java)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val canFull = Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()
+    if (Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(ctx)) {
+      try { ctx.startActivity(intent); return } catch (_: Throwable) { /* try the notification route */ }
+    }
+    if (!canFull) return
+    // Full-screen notification: the system opens the activity over the lock screen.
+    if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("dot_lock") == null) {
+      nm.createNotificationChannel(NotificationChannel("dot_lock", "Lock screen lyrics", NotificationManager.IMPORTANCE_HIGH).apply { setShowBadge(false); setSound(null, null) })
+    }
+    val pi = PendingIntent.getActivity(ctx, 77, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, "dot_lock") else @Suppress("DEPRECATION") Notification.Builder(ctx)
+    nm.notify(4208, b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(s("title")).setContentText(s("artist"))
+      .setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(pi, true).setAutoCancel(true).build())
+    Handler(Looper.getMainLooper()).postDelayed({ nm.cancel(4208) }, 4000)
+  }
+
+  fun lockAccess(ctx: Context): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
   private fun ensure(ctx: Context): MediaSession {
     session?.let { return it }
@@ -67,6 +101,7 @@ internal object DotMediaCore {
       }.start()
     }
     rebuild()
+    LockLyricsActivity.refresh()
   }
 
   @Synchronized

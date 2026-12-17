@@ -1,5 +1,6 @@
 package expo.modules.dotyoutube
 
+import android.webkit.CookieManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import okhttp3.OkHttpClient
@@ -91,6 +92,13 @@ class DotYoutubeModule : Module() {
           "art" to (it.thumbnails.maxByOrNull { t -> t.height }?.url ?: "")
         )
       }
+    }
+
+    // The Google sign-in page keeps its login in the WebView's cookie jar; these read and clear it.
+    Function("cookies") { url: String -> CookieManager.getInstance().getCookie(url) ?: "" }
+    Function("clearCookies") {
+      CookieManager.getInstance().removeAllCookies(null)
+      CookieManager.getInstance().flush()
     }
 
     AsyncFunction("resolve") { url: String ->

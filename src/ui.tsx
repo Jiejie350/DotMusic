@@ -99,6 +99,25 @@ export function DotBar({ progress, onSeek, line }: { progress: number; onSeek: (
   );
 }
 
+/** Slim seek bar with a round white knob. Tap or drag to seek. */
+export function SeekBar({ progress, onSeek }: { progress: number; onSeek: (f: number) => void }) {
+  const [w, setW] = useState(1);
+  const p = Math.max(0, Math.min(1, progress));
+  const seek = (x: number) => onSeek(Math.max(0, Math.min(1, x / w)));
+  return (
+    <View onLayout={e => setW(e.nativeEvent.layout.width)}
+      onStartShouldSetResponder={() => true}
+      onResponderGrant={e => seek(e.nativeEvent.locationX)}
+      onResponderMove={e => seek(e.nativeEvent.locationX)}
+      style={{ height: 40, justifyContent: 'center' }}>
+      <View pointerEvents="none" style={{ height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)' }}>
+        <View style={{ height: 5, borderRadius: 3, width: `${p * 100}%`, backgroundColor: 'rgba(255,255,255,0.6)' }} />
+      </View>
+      <View pointerEvents="none" style={{ position: 'absolute', left: Math.max(0, Math.min(w - 22, p * w - 11)), width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF' }} />
+    </View>
+  );
+}
+
 export function EasedFade({ at, h = 32 }: { at: 'top' | 'bottom'; h?: number }) {
   const { colors, locations } = easedFade();
   return (

@@ -37,11 +37,12 @@ export type PState = {
   active: string;                                   // provider that supplied the lyrics on screen
   lyr: Record<string, 'busy' | 'found' | 'none'>;   // status of each provider for this song
   queue: Song[]; qi: number; sleepAt: number;
+  shuffle: boolean; repeat: 'off' | 'all' | 'one';
 };
 
 let state: PState = {
   song: null, loading: false, error: '', playing: false, pos: 0, dur: 0, prev: '', cur: '', next: '', lines: [], idx: -1, plainLyrics: false,
-  source: 'auto', active: '', lyr: {}, queue: [], qi: 0, sleepAt: 0,
+  source: 'auto', active: '', lyr: {}, queue: [], qi: 0, sleepAt: 0, shuffle: false, repeat: 'off',
 };
 const subs = new Set<() => void>();
 const emit = (p: Partial<PState>) => { state = { ...state, ...p }; subs.forEach(f => f()); };
@@ -89,17 +90,24 @@ const meta = (song: Song, artist: string, title = song.title) => ({
 export function syncLock(cur = state.cur, force = false) {
   const song = state.song;
   if (!song || !player) return;
-  // Always-on displays often show only the title line, so the lyric goes there, and the
-  // song and artist move to the second line. With lyrics off it is the normal title/artist.
-  const lyric = prefs.lockLyrics && cur ? cur : '';
-  const title = lyric || song.title;
-  const artist = lyric ? `${song.title} · ${song.artist}` : song.artist;
-  const key = `${title}\n${artist}\n${state.playing}\n${song.art ?? ''}\n${Math.round(state.dur / 1000)}`;
+  // The lyric goes over the lock screen (the overlay). It only appears in the notification
+  // too if "lyric in notification" is on, using the title line that always-on displays show.
+  const inNotif = prefs.lockLyrics && prefs.notifLyric && cur ? cur : '';
+  const title = inNotif || song.title;
+  const artist = inNotif ? `${song.title} · ${song.artist}` : song.artist;
+  const overlay = prefs.lockLyrics && state.playing;
+  const key = `${title}\n${artist}\n${state.playing}\n${song.art ?? ''}\n${Math.round(state.dur / 1000)}\n${overlay}\n${state.prev}\n${cur}\n${state.next}`;
   if (!force && key === lockArtist) return;
   lockArtist = key;
   const art = song.art && /^(https?|file):/.test(song.art) ? song.art : '';
   if (DotMedia) {
-    try { DotMedia.update({ title, artist, album: song.album, art, playing: state.playing, positionMs: state.pos, durationMs: state.dur }); } catch { /* ignore */ }
+    try {
+      DotMedia.update({
+        title: song.title, artist: song.artist, album: song.album, art, playing: state.playing, positionMs: state.pos, durationMs: state.dur,
+        songTitle: song.title, songArtist: song.artist, prev: state.prev, cur, next: state.next, overlay,
+        ...(inNotif ? { title, artist } : {}),
+      });
+    } catch { /* ignore */ }
     return;
   }
   try { player.updateLockScreenMetadata(meta(song, artist, title)); } catch { /* ignore */ }
@@ -116,7 +124,11 @@ function onStatus(s: any) {
     next: !state.plainLyrics && i + 1 < lines.length ? lines[i + 1].text : '',
   });
   syncLock(cur);
-  if (s.didJustFinish) void skip(1);
+  if (s.didJustFinish) {
+    if (state.repeat === 'one') { void player?.seekTo(0); player?.play(); }
+    else if (state.repeat === 'off' && !state.shuffle && qi >= queue.length - 1) { player?.pause(); void player?.seekTo(0); }
+    else void skip(1);
+  }
 }
 
 /** Walk the providers (or just the chosen one), updating each provider's status as it goes. */
@@ -185,7 +197,16 @@ export async function playQueue(songs: Song[], index: number) {
   queue = songs;
   await load(index);
 }
-export const skip = (d: number) => load(qi + d);
+export const skip = (d: number) => {
+  if (state.shuffle && d > 0 && queue.length > 1) {
+    let n = qi;
+    while (n === qi) n = Math.floor(Math.random() * queue.length);
+    return load(n);
+  }
+  return load(qi + d);
+};
+export const toggleShuffle = () => emit({ shuffle: !state.shuffle });
+export const cycleRepeat = () => emit({ repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' });
 /** Adds a song right after the current one, or to the end of the queue. */
 export function enqueue(song: Song, next: boolean) {
   if (!queue.length) { queue = [song]; void load(0); return; }
