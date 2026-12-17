@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
 import { color, GUTTER, mono } from './theme';
 import { Decrypt } from './motion';
+import { canDownload, download, loadDownloads, removeDownload, useDownloads } from './downloads';
 import { Btn, CircleBtn, CrossFade, DotBar, EasedFade, Field, Hang, Label, Row, Sheet, StatusLine, ToggleRow } from './ui';
 import { chooseSource, cycleSleep, jumpTo, seek, seekMs, skip, syncLock, toggle, usePlayer } from './player';
 import { kv, secret, PROVIDERS, prefs, setLineBar, setLockLyrics, setProvider, setArtworkLookup } from './store';
@@ -142,6 +143,8 @@ const blurStyle = (px: number) => (BLUR ? ({ filter: [{ blur: px }] } as any) : 
 export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void; onQueue: () => void; onLyrics: () => void }) {
   const p = usePlayer();
   const ud = useUserData();
+  const dl = useDownloads();
+  useEffect(() => { void loadDownloads(); }, []);
   const [panel, setPanel] = useState<'' | 'source' | 'list'>('');
   const [newName, setNewName] = useState('');
   const [immersive, setImmersive] = useState(false);
@@ -206,6 +209,16 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
         <Btn label="LYRICS" onPress={onLyrics} />
         <Btn label="SOURCE" onPress={() => setPanel('source')} />
       </View>
+      {song && canDownload(song) ? (
+        <View style={{ alignItems: 'center', marginTop: 4 }}>
+          {song.id in dl.busy
+            ? <Btn label={`DOWNLOADING ${dl.busy[song.id]}%`} accent onPress={() => {}} />
+            : dl.saved[song.id]
+              ? <Btn label="✓ DOWNLOADED" accent onPress={() => confirmDelete(`the download of ${song.title}`, () => void removeDownload(song.id))} />
+              : <Btn label="↓ DOWNLOAD" onPress={() => void download(song)} />}
+          {dl.errors[song.id] ? <StatusLine s={{ kind: 'error', text: dl.errors[song.id] }} /> : null}
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 18 }}>
         <CircleBtn size={60} kind="prev" onPress={() => skip(-1)} label="Previous" />
         <CircleBtn size={84} filled kind={p.playing ? 'pause' : 'play'} onPress={toggle} label={p.playing ? 'Pause' : 'Play'} />
@@ -314,7 +327,10 @@ export function YoursScreen({ onPlay, onAlbums, onBack }: {
   onPlay: (list: Song[], i: number) => void; onAlbums: () => void; onBack: () => void;
 }) {
   const ud = useUserData();
-  const [tab, setTab] = useState<'saved' | 'lists' | 'recent'>('saved');
+  const [tab, setTab] = useState<'saved' | 'downloads' | 'lists' | 'recent'>('saved');
+  const dl = useDownloads();
+  useEffect(() => { void loadDownloads(); }, []);
+  const downloaded = Object.values(dl.saved).map(d => d.song);
   const [open, setOpen] = useState('');
   const [name, setName] = useState('');
   const list = ud.lists.find(l => l.id === open);
@@ -333,14 +349,17 @@ export function YoursScreen({ onPlay, onAlbums, onBack }: {
           <Btn label="ALBUMS" onPress={onAlbums} />
         </View>
         <Title>Your library</Title>
-        <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-          {([['saved', 'SAVED'], ['lists', 'LISTS'], ['recent', 'RECENT']] as const).map(([id, label]) => (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+          {([['saved', 'SAVED'], ['downloads', 'DOWNLOADS'], ['lists', 'LISTS'], ['recent', 'RECENT']] as const).map(([id, label]) => (
             <Btn key={id} label={label} accent={tab === id} onPress={() => { setTab(id); setOpen(''); }} />
           ))}
-        </View>
+        </ScrollView>
       </View>
       <Divider />
       {tab === 'saved' && (ud.favs.length ? rows(ud.favs) : empty('Tap ♡ SAVE on the player to keep songs here.'))}
+      {tab === 'downloads' && (downloaded.length
+        ? <>{empty('Hold a song to remove the download.')}{rows(downloaded, s => confirmDelete(`the download of ${s.title}`, () => void removeDownload(s.id)))}</>
+        : empty('Tap ↓ DOWNLOAD on the player to keep songs for offline.'))}
       {tab === 'recent' && (ud.history.length ? rows(ud.history) : empty('Songs you play show up here.'))}
       {tab === 'lists' && !list && (
         <>

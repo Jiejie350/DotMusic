@@ -119,16 +119,23 @@ export function CrossFade({ id, children, height }: { id: string; children: Reac
   useEffect(() => {
     setLayers(prev => {
       const last = prev[prev.length - 1];
-      if (last.id === id) return [...prev.slice(0, -1), { ...last, node: children }];
+      if (last?.id === id) return [...prev.slice(0, -1), { ...last, node: children }];
       const v = new Animated.Value(0);
       const run = (val: Animated.Value, to: number) =>
         Animated.timing(val, { toValue: to, duration: 320, easing: ease, useNativeDriver: true }).start();
       run(v, 1);
       prev.forEach(l => run(l.v, 0));
-      setTimeout(() => setLayers(cur => cur.filter(l => l.id === id)), 360);
-      return [...prev, { id, node: children, v }];
+      return [...prev.filter(l => l.id !== id), { id, node: children, v }];
     });
   }, [id, children]);
+  // Cancelled when id changes again, so a stale timer can never remove the newest layer.
+  useEffect(() => {
+    const t = setTimeout(() => setLayers(cur => {
+      const keep = cur.filter(l => l.id === id);
+      return keep.length ? keep : cur;
+    }), 360);
+    return () => clearTimeout(t);
+  }, [id]);
   return (
     <View style={{ height }}>
       {layers.map(l => (

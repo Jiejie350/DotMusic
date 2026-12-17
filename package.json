@@ -1,6 +1,6 @@
 {
   "name": "dot-music",
-  "version": "1.6.1",
+  "version": "1.7.1",
   "main": "index.ts",
   "scripts": {
     "start": "expo start --dev-client",
@@ -12,6 +12,7 @@
     "expo-audio": "~55.0.18",
     "expo-build-properties": "~55.0.0",
     "expo-clipboard": "~55.0.17",
+    "expo-file-system": "~55.0.26",
     "expo-linear-gradient": "~55.0.18",
     "expo-secure-store": "~55.0.18",
     "expo-status-bar": "~55.0.6",

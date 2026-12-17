@@ -84,3 +84,6 @@ This update expands lyrics presentation, immersive artwork, queue rows, and play
 ## v1.6.0
 - Music sources are now YouTube Music (first), SoundCloud (second, and the playback fallback), plus optional Jamendo and Funkwhale. Audius, Navidrome/Subsonic and Jellyfin were removed; older README sections that mention them are historical.
 - `.gitignore` now ignores only the root `android/` and `ios/`, so native module sources get committed.
+
+## v1.7.0
+- Offline downloads for YouTube Music and SoundCloud songs (player > Download, listed under Your library > Downloads). Files stay in app storage and are removed on uninstall. HLS-only tracks cannot be downloaded.

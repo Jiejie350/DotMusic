@@ -6,6 +6,7 @@ import { addHistory } from './userdata';
 import type { Song } from './types';
 import DotYoutube from '../modules/dot-youtube';
 import { native } from './sources';
+import { localUri } from './downloads';
 
 let loadId = 0;
 
@@ -13,6 +14,8 @@ let loadId = 0;
 async function playableUri(song: Song): Promise<string> {
   const yt = song.id.startsWith('ytm:');
   if (!yt && !song.id.startsWith('sc:')) return song.uri;
+  const offline = await localUri(song).catch(() => '');
+  if (offline) return offline;
   if (!DotYoutube) return '';
   try { return await DotYoutube.resolve(song.uri); } catch { /* try backup */ }
   if (!yt) return '';
