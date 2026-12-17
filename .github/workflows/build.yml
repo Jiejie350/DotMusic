@@ -23,6 +23,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "ndk;27.1.12297006"
+          test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
       - run: npm install --legacy-peer-deps
       - run: npx tsc --noEmit
       - run: npx expo prebuild --platform android
