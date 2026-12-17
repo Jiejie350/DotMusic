@@ -7,10 +7,26 @@ import type { Song } from './types';
 import DotYoutube from '../modules/dot-youtube';
 import DotMedia from '../modules/dot-media';
 import { native } from './sources';
+import { watchTracks } from './account';
 import { localUri } from './downloads';
 import { enrichSong, isUnknownArtist } from './enrichment';
 
 let loadId = 0;
+
+/** Resolved stream links, kept for a while so replays and preloaded songs start right away. */
+const links = new Map<string, { at: number; job: Promise<string> }>();
+function resolveLink(song: Song): Promise<string> {
+  const hit = links.get(song.id);
+  if (hit && Date.now() - hit.at < 30 * 60000) return hit.job;
+  const job = findLink(song).catch(() => '');
+  links.set(song.id, { at: Date.now(), job });
+  void job.then(u => { if (!u && links.get(song.id)?.job === job) links.delete(song.id); });
+  return job;
+}
+function preloadNext() {
+  const next = queue[qi + 1];
+  if (next && !state.shuffle && /^(ytm|sc):/.test(next.id)) void resolveLink(next);
+}
 
 /** Stream links expire, so they are resolved at play time. YouTube falls back to SoundCloud. */
 async function playableUri(song: Song): Promise<string> {
@@ -18,6 +34,11 @@ async function playableUri(song: Song): Promise<string> {
   if (!yt && !song.id.startsWith('sc:')) return song.uri;
   const offline = await localUri(song).catch(() => '');
   if (offline) return offline;
+  return resolveLink(song);
+}
+
+async function findLink(song: Song): Promise<string> {
+  const yt = song.id.startsWith('ytm:');
   if (!DotYoutube) return '';
   try { return await DotYoutube.resolve(song.uri); } catch { /* try backup */ }
   if (!yt) return '';
@@ -116,7 +137,7 @@ export function syncLock(cur = state.cur, force = false) {
 function onStatus(s: any) {
   const pos = (s.currentTime ?? 0) * 1000;
   const i = state.plainLyrics || !prefs.syncedLyrics ? -1 : lineIndex(lines, pos + 300);
-  const cur = i >= 0 ? lines[i].text || '♪' : '';
+  const cur = i >= 0 ? lines[i].text || '...' : '';
   emit({
     playing: !!s.playing, pos, dur: (s.duration ?? 0) * 1000 || state.dur, idx: i,
     prev: !state.plainLyrics && i > 0 ? lines[i - 1].text : '',
@@ -168,15 +189,18 @@ async function load(i: number) {
     source, active: '', lyr: {}, loading: true, error: '', playing: false, plainLyrics: false,
   });
   addHistory(song);
+  // Autoplay: top the queue up with related songs before it runs out.
+  if (/^(ytm|sc):/.test(song.id) && queue.length > 1 && qi >= queue.length - 2 && state.repeat === 'off') void extend(song);
   if (/^(ytm|sc):/.test(song.id)) player.pause();
   const uri = await playableUri(song);
   if (mine !== loadId) return;
-  if (!uri) { emit({ loading: false, playing: false, error: "Couldn't play this song. Try another result." }); return; }
+  if (!uri) { links.delete(song.id); emit({ loading: false, playing: false, error: "Couldn't play this song. Try another result." }); return; }
   emit({ loading: false });
   player.replace({ uri });
   if (!DotMedia) player.setActiveForLockScreen(true, meta(song, song.artist));
   player.play();
   syncLock('', true);
+  preloadNext();
   void (async () => {
     // Lyrics are looked up by artist, so work the artist out first when the file has none.
     let found = song;
@@ -193,9 +217,57 @@ async function load(i: number) {
   })();
 }
 
+let session = 0;       // changes whenever a new queue is started, so late radio results are dropped
+let filling = -1;
+const offVersion = /\b(cover|remix|karaoke|sped up|slowed|reverb|nightcore|8d)\b/i;
+
+/** Songs YouTube Music would play after this one. */
+async function related(seed: Song): Promise<Song[]> {
+  let url = seed.id.startsWith('ytm:') ? seed.uri : '';
+  if (!url) {
+    const hits = await native('ytmusic', `${seed.title} ${seed.artist}`);
+    if (typeof hits !== 'string' && hits.length) url = hits[0].uri;
+  }
+  const vid = url.match(/[?&]v=([\w-]{11})/)?.[1];
+  if (!vid) return [];
+  const list = await watchTracks('RDAMVM' + vid, '', vid);
+  const key = (s: Song) => s.title.toLowerCase().replace(/\s*[([].*$/, '').trim();
+  const seen = new Set([...queue, seed].map(key));
+  return list.filter(s => {
+    if (s.uri === url || seen.has(key(s))) return false;
+    if (offVersion.test(s.title) && !offVersion.test(seed.title)) return false;
+    seen.add(key(s));
+    return true;
+  });
+}
+
+async function extend(seed: Song, fallback: Song[] = []) {
+  const mine = session;
+  if (filling === mine) return;
+  filling = mine;
+  try {
+    let more: Song[] = [];
+    try { more = await related(seed); } catch { /* offline or YouTube said no */ }
+    if (mine !== session) return;
+    if (!more.length && queue.length === 1) more = fallback.filter(s => s.id !== seed.id);
+    if (more.length) { queue = [...queue, ...more]; emit({ queue }); preloadNext(); }
+  } finally { if (filling === mine) filling = -1; }
+}
+
 export async function playQueue(songs: Song[], index: number) {
+  session++;
   queue = songs;
   await load(index);
+}
+
+/** Play one song and build the queue from songs that go with it. */
+export async function playRadio(songs: Song[], index: number) {
+  const seed = songs[index];
+  if (!seed) return;
+  session++;
+  queue = [seed];
+  void extend(seed, songs);
+  await load(0);
 }
 export const skip = (d: number) => {
   if (state.shuffle && d > 0 && queue.length > 1) {

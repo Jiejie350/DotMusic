@@ -1,6 +1,7 @@
 package expo.modules.dotyoutube
 
 import android.webkit.CookieManager
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import okhttp3.OkHttpClient
@@ -16,6 +17,7 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 private const val UA = "Mozilla/5.0 (Windows NT 10.0; rv:140.0) Gecko/20100101 Firefox/140.0"
@@ -39,6 +41,19 @@ private object Http : Downloader() {
   }
 }
 
+// Expo runs AsyncFunctions on one shared thread, so network work gets its own threads.
+private val pool = Executors.newFixedThreadPool(6)
+
+private fun bg(promise: Promise, block: () -> Any?) {
+  pool.execute {
+    try {
+      promise.resolve(block())
+    } catch (e: Throwable) {
+      promise.reject("ERR_DOT_YOUTUBE", e.message ?: e.toString(), e)
+    }
+  }
+}
+
 class DotYoutubeModule : Module() {
   private val service by lazy {
     NewPipe.init(Http)
@@ -48,7 +63,7 @@ class DotYoutubeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DotYoutube")
 
-    AsyncFunction("search") { provider: String, query: String ->
+    AsyncFunction("search") { provider: String, query: String, promise: Promise -> bg(promise) {
       service // initialises NewPipe
       val extractor = if (provider == "soundcloud") ServiceList.SoundCloud.getSearchExtractor(query, listOf("tracks"), "")
         else service.getSearchExtractor(query, listOf("music_songs"), "")
@@ -62,10 +77,10 @@ class DotYoutubeModule : Module() {
           "art" to (it.thumbnails.maxByOrNull { t -> t.height }?.url ?: "")
         )
       }
-    }
+    } }
 
     // Albums or playlists from YouTube Music search, for the home page shelves.
-    AsyncFunction("browse") { kind: String, query: String ->
+    AsyncFunction("browse") { kind: String, query: String, promise: Promise -> bg(promise) {
       service // initialises NewPipe
       val filter = if (kind == "albums") "music_albums" else "music_playlists"
       val extractor = service.getSearchExtractor(query, listOf(filter), "")
@@ -78,10 +93,10 @@ class DotYoutubeModule : Module() {
           "art" to (it.thumbnails.maxByOrNull { t -> t.height }?.url ?: "")
         )
       }
-    }
+    } }
 
     // Tracks inside an album or playlist (first page, up to 100).
-    AsyncFunction("tracks") { url: String ->
+    AsyncFunction("tracks") { url: String, promise: Promise -> bg(promise) {
       service // initialises NewPipe
       PlaylistInfo.getInfo(service, url).relatedItems.filterIsInstance<StreamInfoItem>().take(100).map {
         mapOf(
@@ -92,7 +107,7 @@ class DotYoutubeModule : Module() {
           "art" to (it.thumbnails.maxByOrNull { t -> t.height }?.url ?: "")
         )
       }
-    }
+    } }
 
     // The Google sign-in page keeps its login in the WebView's cookie jar; these read and clear it.
     Function("cookies") { url: String -> CookieManager.getInstance().getCookie(url) ?: "" }
@@ -101,7 +116,7 @@ class DotYoutubeModule : Module() {
       CookieManager.getInstance().flush()
     }
 
-    AsyncFunction("resolve") { url: String ->
+    AsyncFunction("resolve") { url: String, promise: Promise -> bg(promise) {
       service // initialises NewPipe
       val all = StreamInfo.getInfo(NewPipe.getServiceByUrl(url), url).audioStreams.filter { it.isUrl }
       val streams = all.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
@@ -110,6 +125,6 @@ class DotYoutubeModule : Module() {
         ?: streams.maxByOrNull { it.averageBitrate }
         ?: throw Exception("No playable audio stream")
       best.content
-    }
+    } }
   }
 }

@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { BackHandler, Pressable, Text, View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { color } from './src/theme';
-import { DotGrid, Enter } from './src/motion';
+import { Enter } from './src/motion';
 import { loadPrefs, loadAlbums, saveAlbums } from './src/store';
 import { fillMetadata, loadSongs, requestAccess } from './src/library';
 import { applyLocalMeta, enrichLocal } from './src/enrichment';
 import { loadAccount } from './src/account';
-import { playQueue } from './src/player';
+import { playQueue, playRadio } from './src/player';
+import { NavBar } from './src/nav';
 import { importFromText } from './src/importer';
 import { secret } from './src/store';
 import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, CollectionScreen, SettingsScreen, SignInScreen, YoursScreen } from './src/screens';
@@ -63,6 +63,7 @@ export default function App() {
   }, [screen]);
 
   const play = (list: Song[], i: number) => { void playQueue(list, i); setScreen('player'); };
+  const radio = (list: Song[], i: number) => { void playRadio(list, i); setScreen('player'); };
 
   const doImport = async (text: string) => {
     setStatus({ kind: 'busy', text: 'Importing…' });
@@ -95,20 +96,19 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
-        <DotGrid />
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#000000' }}>
         <View style={{ flex: 1 }}>
           <Enter key={screen}>
           {screen === 'library' && (
             <LibraryScreen songs={songs} denied={denied} onPlay={i => play(songs, i)}
-              onPlayList={play} onOpenCollection={c => { setColl(c); setScreen('collection'); }} onAccount={() => setScreen('settings')} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
+              onPlayList={radio} onOpenCollection={c => { setColl(c); setScreen('collection'); }} onAccount={() => setScreen('settings')} onYours={() => setScreen('yours')} onOpenPlayer={() => setScreen('player')} />
           )}
           {screen === 'player' && <PlayerScreen onBack={() => setScreen('library')} onQueue={() => setScreen('queue')} onLyrics={() => setScreen('lyrics')} />}
           {screen === 'lyrics' && <LyricsScreen onBack={() => setScreen('player')} />}
           {screen === 'queue' && <QueueScreen onBack={() => setScreen('player')} />}
           {screen === 'yours' && <YoursScreen songs={songs} onPlay={play} onAlbums={() => setScreen('albums')} onSettings={() => setScreen('settings')} onOpenCollection={c => { setColl(c); setScreen('collection'); }} />}
           {screen === 'collection' && coll && <CollectionScreen c={coll} onPlay={play} onBack={() => setScreen('library')} />}
-          {screen === 'search' && <SearchScreen onPlay={play} onBack={() => setScreen('library')} />}
+          {screen === 'search' && <SearchScreen onPlay={radio} onBack={() => setScreen('library')} />}
           {screen === 'settings' && (
             <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup} onSignIn={() => setScreen('signin')} />
           )}
@@ -123,21 +123,8 @@ export default function App() {
               onBack={() => setScreen('albums')} onError={t => setStatus({ kind: 'error', text: t })} />
           )}
           </Enter>
-          {(['library', 'search', 'yours', 'settings'].includes(screen)) && (
-            <View style={{ flexDirection: 'row', paddingTop: 3, paddingBottom: 3, paddingHorizontal: 10, backgroundColor: color.bg, borderTopWidth: 1, borderTopColor: color.line }}>
-              {([
-                ['library', '⌂', 'Home'], ['search', '⌕', 'Search'], ['yours', '▤', 'Library'], ['settings', '⚙', 'Settings'],
-              ] as const).map(([target, glyph, label]) => {
-                const active = screen === target;
-                return <Pressable key={target} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => setScreen(target)}
-                  style={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingVertical: 1 }}>
-                  <View style={{ minWidth: 42, height: 23, paddingHorizontal: 10, borderRadius: 18, backgroundColor: active ? '#211A1C' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ color: active ? color.accentText : '#898286', fontSize: 18, fontWeight: active ? '800' : '400' }}>{glyph}</Text>
-                  </View>
-                  <Text style={{ color: active ? '#F5F2F2' : '#898286', fontSize: 9, marginTop: 1, fontWeight: active ? '800' : '600' }}>{label}</Text>
-                </Pressable>;
-              })}
-            </View>
+          {(screen === 'library' || screen === 'search' || screen === 'yours' || screen === 'settings') && (
+            <NavBar active={screen} onGo={setScreen} onPlayer={() => setScreen('player')} />
           )}
         </View>
       </SafeAreaView>

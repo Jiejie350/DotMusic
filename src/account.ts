@@ -220,8 +220,8 @@ export async function homeMore(token: string): Promise<{ sections: FeedSection[]
 }
 
 /** Tracks of a mix or radio (these are played, not browsed). */
-export async function watchTracks(playlistId: string, fallbackArt = ''): Promise<Song[]> {
-  const resp = await call('next', { playlistId, isAudioOnly: true, enablePersistentPlaylistPanel: true, tunerSettingValue: 'AUTOMIX_SETTING_NORMAL' });
+export async function watchTracks(playlistId: string, fallbackArt = '', videoId = ''): Promise<Song[]> {
+  const resp = await call('next', { playlistId, ...(videoId ? { videoId } : {}), isAudioOnly: true, enablePersistentPlaylistPanel: true, tunerSettingValue: 'AUTOMIX_SETTING_NORMAL' });
   const out: Song[] = [];
   const seen = new Set<string>();
   for (const r of collect(resp, 'playlistPanelVideoRenderer')) {
