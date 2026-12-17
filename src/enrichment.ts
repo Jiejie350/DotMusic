@@ -27,6 +27,18 @@ function artwork600(value?: string): string {
   return String(value ?? '').replace(/\d+x\d+bb\./, '600x600bb.');
 }
 
+
+async function musicBrainzMatch(song: Song): Promise<{ artist: string; album: string; releaseId?: string } | null> {
+  const q = `recording:"${song.title.replace(/["\\]/g, ' ')}"${isUnknownArtist(song.artist) ? '' : ` AND artist:"${song.artist.replace(/["\\]/g, ' ')}"`}`;
+  const data = await json(`https://musicbrainz.org/ws/2/recording/?query=${enc(q)}&fmt=json&limit=5`, { 'User-Agent': 'DotMusic/1.8 (metadata lookup)' });
+  const rows = (data?.recordings ?? []).filter((r: any) => String(r.title ?? '').toLowerCase() === song.title.toLowerCase());
+  const row = rows.find((r: any) => isUnknownArtist(song.artist) || (r['artist-credit'] ?? []).some((a: any) => String(a.name ?? '').toLowerCase() === song.artist.toLowerCase())) || rows[0];
+  if (!row) return null;
+  const artist = (row['artist-credit'] ?? []).map((a: any) => a.name ?? a.artist?.name).filter(Boolean).join(', ');
+  const release = row.releases?.[0];
+  return { artist: artist || song.artist, album: release?.title || song.album, releaseId: release?.id };
+}
+
 export const isUnknownArtist = (a?: string) => !a || /^(<unknown>|unknown|unknown artist)$/i.test(a.trim());
 
 function matchTrack(song: Song, results: ITunesTrack[]): ITunesTrack | undefined {
@@ -70,7 +82,13 @@ export async function enrichSong(song: Song, artwork = true): Promise<Song> {
   const data = await json(`https://itunes.apple.com/search?media=music&entity=song&limit=12&term=${enc(term)}`);
   const results: ITunesTrack[] = data?.results ?? [];
   const match = matchTrack(song, results);
-  if (!match) return song;
+  if (!match) {
+    const mb = await musicBrainzMatch(song);
+    if (!mb) return song;
+    const next: Song = { ...song, artist: mb.artist || song.artist, album: mb.album || song.album, art: artwork && mb.releaseId && !song.art ? `https://coverartarchive.org/release/${mb.releaseId}/front-500` : song.art, uri: song.uri, source: song.source };
+    cache.set(key, next);
+    return next;
+  }
 
   const next: Song = {
     ...song,

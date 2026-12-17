@@ -1,43 +1,28 @@
-import { kv } from './store';
+import DotYoutube from '../modules/dot-youtube';
 import type { Album, Song, Track } from './types';
 
-async function youtubeAlbum(listId: string): Promise<Album | null> {
-  const key = (await kv.get('yt_key')).trim();
-  const base = 'https://www.googleapis.com/youtube/v3';
+async function youtubeAlbum(url: string): Promise<Album | null> {
+  if (!DotYoutube?.tracks) return null;
   try {
-    const meta = await (await fetch(`${base}/playlists?part=snippet&id=${listId}&key=${key}`)).json();
-    const sn = meta?.items?.[0]?.snippet;
-    if (!sn) return null;
-    const artist = String(sn.channelTitle ?? '').replace(/ - Topic$/, '');
-    const tracks: Track[] = [];
-    let page = '';
-    for (let n = 0; n < 10; n++) {
-      const j = await (await fetch(`${base}/playlistItems?part=snippet&maxResults=50&playlistId=${listId}&key=${key}${page}`)).json();
-      for (const it of j?.items ?? []) {
-        const s = it.snippet;
-        const vid = s?.resourceId?.videoId;
-        if (!vid || s.title === 'Deleted video' || s.title === 'Private video') continue;
-        tracks.push({
-          title: s.title, artist: String(s.videoOwnerChannelTitle ?? '').replace(/ - Topic$/, '') || artist,
-          durationMs: 0, openUrl: `https://music.youtube.com/watch?v=${vid}`,
-        });
-      }
-      if (!j?.nextPageToken) break;
-      page = `&pageToken=${j.nextPageToken}`;
-    }
-    return { id: 'yt:' + listId, name: sn.title, artist, source: 'YT MUSIC', tracks };
+    const items = await DotYoutube.tracks(url);
+    if (!items.length) return null;
+    const tracks: Track[] = items.map(t => ({
+      title: t.title,
+      artist: String(t.artist || '').replace(/ - Topic$/, ''),
+      durationMs: t.durationMs || 0,
+      openUrl: t.url,
+    }));
+    const name = url.match(/[?&]list=([A-Za-z0-9_-]+)/)?.[1] || 'Imported collection';
+    return { id: 'yt-import:' + name, name: 'YouTube collection', artist: '', source: 'YOUTUBE', tracks };
   } catch { return null; }
 }
 
 export async function importFromText(text: string): Promise<{ album?: Album; error?: string }> {
   if (/youtube\.com|youtu\.be/.test(text)) {
-    const id = text.match(/[?&]list=([A-Za-z0-9_-]+)/)?.[1];
-    if (!id) return { error: 'No playlist id in that link. In YT Music use Share > Copy link' };
-    if (!(await kv.get('yt_key')).trim()) return { error: 'Add a YouTube API key in Settings first' };
-    const a = await youtubeAlbum(id);
-    return a?.tracks.length ? { album: a } : { error: 'Could not load that album' };
+    const a = await youtubeAlbum(text.trim());
+    return a?.tracks.length ? { album: a } : { error: 'Could not read that public YouTube playlist. Try a public playlist link.' };
   }
-  return { error: 'Paste a YT Music album link' };
+  return { error: 'Paste a public YouTube album or playlist link.' };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[(\[].*?[)\]]/g, '').replace(/[^\p{L}\p{N}]/gu, '');

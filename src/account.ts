@@ -1,79 +1,21 @@
-import { useSyncExternalStore } from 'react';
-import { kv, secret } from './store';
+import { secret } from './store';
 import DotYoutube from '../modules/dot-youtube';
 import type { Collection } from './sources';
 import type { Song } from './types';
 
 const ORIGIN = 'https://music.youtube.com';
 const UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
-export const LOGIN_UA = UA;
-export const LOGIN_URL = 'https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=' + encodeURIComponent(ORIGIN + '/');
 
-// ---- Account state: guest unless a Google session is saved ----
-export type Account = { signedIn: boolean; name: string; avatar: string; notice: string };
-let acc: Account = { signedIn: false, name: '', avatar: '', notice: '' };
-let cookie = '';
-const subs = new Set<() => void>();
-const set = (p: Partial<Account>) => { acc = { ...acc, ...p }; subs.forEach(f => f()); };
-export const useAccount = () =>
-  useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => acc);
-
-// ---- SHA-1 (YouTube wants a hash of the SAPISID cookie on every request) ----
-function sha1(str: string): string {
-  const rotl = (n: number, s: number) => (n << s) | (n >>> (32 - s));
-  const bytes: number[] = [];
-  for (let i = 0; i < str.length; i++) bytes.push(str.charCodeAt(i) & 0xff);
-  const len = bytes.length;
-  bytes.push(0x80);
-  while (bytes.length % 64 !== 56) bytes.push(0);
-  const hi = Math.floor((len * 8) / 4294967296), lo = (len * 8) >>> 0;
-  bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
-  let h0 = 0x67452301, h1 = 0xefcdab89 | 0, h2 = 0x98badcfe | 0, h3 = 0x10325476, h4 = 0xc3d2e1f0 | 0;
-  const w: number[] = new Array(80).fill(0);
-  for (let i = 0; i < bytes.length; i += 64) {
-    for (let t = 0; t < 16; t++) w[t] = (bytes[i + 4 * t] << 24) | (bytes[i + 4 * t + 1] << 16) | (bytes[i + 4 * t + 2] << 8) | bytes[i + 4 * t + 3];
-    for (let t = 16; t < 80; t++) w[t] = rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1);
-    let a = h0, b = h1, c = h2, d = h3, e = h4;
-    for (let t = 0; t < 80; t++) {
-      let f: number, k: number;
-      if (t < 20) { f = (b & c) | (~b & d); k = 0x5a827999; }
-      else if (t < 40) { f = b ^ c ^ d; k = 0x6ed9eba1; }
-      else if (t < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc | 0; }
-      else { f = b ^ c ^ d; k = 0xca62c1d6 | 0; }
-      const tmp = (rotl(a, 5) + f + e + k + w[t]) | 0;
-      e = d; d = c; c = rotl(b, 30); b = a; a = tmp;
-    }
-    h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0;
-  }
-  const hex = (n: number) => ('00000000' + (n >>> 0).toString(16)).slice(-8);
-  return hex(h0) + hex(h1) + hex(h2) + hex(h3) + hex(h4);
-}
-
-// ---- Talking to YouTube Music as the signed-in user ----
+// Anonymous YouTube Music browse requests only. No Google account cookies or login tokens.
 async function call(path: string, body: Record<string, unknown>): Promise<any> {
-  const authed = !!cookie;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json', 'User-Agent': UA, Origin: ORIGIN, 'X-Origin': ORIGIN,
-  };
-  if (authed) {
-    const sapisid = cookie.match(/(?:^|[;\s])SAPISID=([^;]+)/)?.[1] ?? '';
-    if (!sapisid) throw new Error('Session is missing its key');
-    const ts = Math.floor(Date.now() / 1000);
-    headers['X-Goog-AuthUser'] = '0';
-    headers.Authorization = `SAPISIDHASH ${ts}_${sha1(`${ts} ${sapisid} ${ORIGIN}`)}`;
-    headers.Cookie = cookie;
-  }
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 15000);
+  const timer = setTimeout(() => ctl.abort(), 9000);
   try {
     const res = await fetch(`${ORIGIN}/youtubei/v1/${path}?prettyPrint=false`, {
-      method: 'POST', signal: ctl.signal, headers,
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Origin: ORIGIN, 'X-Origin': ORIGIN },
       body: JSON.stringify({ context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20250310.01.00', hl: 'en', gl: 'US' }, user: {} }, ...body }),
     });
-    if (authed && (res.status === 401 || res.status === 403)) {
-      await signOut('Your Google session expired. Sign in again.');
-      throw new Error('Session expired');
-    }
     if (!res.ok) throw new Error(`YouTube answered ${res.status}`);
     return await res.json();
   } finally { clearTimeout(timer); }
@@ -106,7 +48,7 @@ function parseSongs(resp: any, fallbackArt = '', album = ''): Song[] {
     const time = r.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs?.[0]?.text;
     const url = `https://www.youtube.com/watch?v=${vid}`;
     out.push({
-      id: 'ytm:' + url, title, artist: artist || 'Unknown artist', album: (al?.text as string) || album, source: 'YT MUSIC', uri: url,
+      id: 'ytm:' + url, title, artist: artist || 'Unknown artist', album: (al?.text as string) || album, source: 'YOUTUBE', uri: url,
       durationMs: typeof time === 'string' && /^\d+(:\d+)+$/.test(time) ? clock(time) : 0,
       art: lastUrl(r.thumbnail?.musicThumbnailRenderer?.thumbnail) || fallbackArt || undefined,
     });
@@ -127,7 +69,7 @@ function parseCollections(resp: any): Collection[] {
 }
 
 /** Everything inside a playlist, album or "Liked music", following the page continuations. */
-export async function authTracks(browseId: string, fallbackArt = '', album = ''): Promise<Song[]> {
+export async function playlistTracks(browseId: string, fallbackArt = '', album = ''): Promise<Song[]> {
   let resp = await call('browse', { browseId });
   const out: Song[] = [];
   const seen = new Set<string>();
@@ -137,21 +79,6 @@ export async function authTracks(browseId: string, fallbackArt = '', album = '')
     if (!token) break;
     resp = await call('browse', { continuation: token });
   }
-  return out;
-}
-
-export type AccountShelf = { title: string; items: Collection[] };
-
-/** Library shelves for a signed-in user: likes and own playlists. */
-export async function accountShelves(): Promise<AccountShelf[]> {
-  const out: AccountShelf[] = [{
-    title: 'Your music',
-    items: [{ id: 'VLLM', browseId: 'VLLM', title: 'Liked music', artist: 'Songs you liked', url: '', kind: 'playlists' }],
-  }];
-  try {
-    const mine = parseCollections(await call('browse', { browseId: 'FEmusic_liked_playlists' })).filter(c => c.browseId !== 'VLLM');
-    if (mine.length) out.push({ title: 'Your playlists', items: mine });
-  } catch { /* shelf stays out */ }
   return out;
 }
 
@@ -197,7 +124,7 @@ function parseSections(resp: any): FeedSection[] {
       } else if (vid) {
         const artist = runs.map(x => String(x.text).trim()).find(x => x && x !== '•' && !KINDS.test(x) && !/\b(views?|plays?)\b/i.test(x)) ?? '';
         const url = `https://www.youtube.com/watch?v=${vid}`;
-        cards.push({ song: { id: 'ytm:' + url, title: t, artist: artist || 'Unknown artist', album: '', source: 'YT MUSIC', uri: url, durationMs: 0, art } });
+        cards.push({ song: { id: 'ytm:' + url, title: t, artist: artist || 'Unknown artist', album: '', source: 'YOUTUBE', uri: url, durationMs: 0, art } });
       } else if (pid) {
         cards.push({ coll: { id: pid, playlistId: pid, title: t, artist: cleanSub(sub), art, url: '', kind: 'playlists' } });
       }
@@ -234,7 +161,7 @@ export async function watchTracks(playlistId: string, fallbackArt = '', videoId 
     const time = r.lengthText?.runs?.[0]?.text;
     const url = `https://www.youtube.com/watch?v=${vid}`;
     out.push({
-      id: 'ytm:' + url, title, artist: artist || 'Unknown artist', album: '', source: 'YT MUSIC', uri: url,
+      id: 'ytm:' + url, title, artist: artist || 'Unknown artist', album: '', source: 'YOUTUBE', uri: url,
       durationMs: typeof time === 'string' && /^\d+(:\d+)+$/.test(time) ? clock(time) : 0,
       art: lastUrl(r.thumbnail) || fallbackArt || undefined,
     });
@@ -242,34 +169,7 @@ export async function watchTracks(playlistId: string, fallbackArt = '', videoId 
   return out;
 }
 
-// ---- Sign in / out ----
-async function fetchProfile() {
-  try {
-    const h = collect(await call('account/account_menu', {}), 'activeAccountHeaderRenderer')[0];
-    const name: string = h?.accountName?.runs?.[0]?.text ?? '';
-    const avatar: string = h?.accountPhoto?.thumbnails?.[0]?.url ?? '';
-    if (name) { set({ name, avatar }); await kv.set('yt_name', name); await kv.set('yt_avatar', avatar); }
-  } catch { /* the name is only decoration */ }
-}
-
+// Legacy credentials from older builds are cleared on startup. The app never signs in.
 export async function loadAccount() {
-  try { cookie = await secret.get('yt_cookie'); } catch { cookie = ''; }
-  if (!cookie) return;
-  set({ signedIn: true, name: (await kv.get('yt_name')) || 'Google account', avatar: await kv.get('yt_avatar'), notice: '' });
-  void fetchProfile();
-}
-
-export async function signIn(c: string) {
-  cookie = c;
-  await secret.set('yt_cookie', c);
-  set({ signedIn: true, name: 'Google account', avatar: '', notice: '' });
-  void fetchProfile();
-}
-
-export async function signOut(notice = '') {
-  cookie = '';
-  try { await secret.del('yt_cookie'); } catch { /* ignore */ }
-  try { DotYoutube?.clearCookies?.(); } catch { /* ignore */ }
-  await kv.set('yt_name', ''); await kv.set('yt_avatar', '');
-  set({ signedIn: false, name: '', avatar: '', notice });
+  try { await secret.del('yt_cookie'); } catch {}
 }

@@ -12,13 +12,15 @@ import { localUri } from './downloads';
 import { enrichSong, isUnknownArtist } from './enrichment';
 
 let loadId = 0;
+let finishedForLoad = -1;
+let transitionRequest = 0;
 
 /** Resolved stream links, kept for a while so replays and preloaded songs start right away. */
 const links = new Map<string, { at: number; job: Promise<string> }>();
 function resolveLink(song: Song): Promise<string> {
   const hit = links.get(song.id);
   if (hit && Date.now() - hit.at < 30 * 60000) return hit.job;
-  const job = findLink(song).catch(() => '');
+  const job = Promise.race([findLink(song), new Promise<string>(resolve => setTimeout(() => resolve(''), 12000))]).catch(() => '');
   links.set(song.id, { at: Date.now(), job });
   void job.then(u => { if (!u && links.get(song.id)?.job === job) links.delete(song.id); });
   return job;
@@ -40,7 +42,9 @@ async function playableUri(song: Song): Promise<string> {
 async function findLink(song: Song): Promise<string> {
   const yt = song.id.startsWith('ytm:');
   if (!DotYoutube) return '';
-  try { return await DotYoutube.resolve(song.uri); } catch { /* try backup */ }
+  try {
+    return await Promise.race([DotYoutube.resolve(song.uri), new Promise<string>((_, reject) => setTimeout(() => reject(new Error('stream resolution timed out')), 12000))]);
+  } catch { /* try backup */ }
   if (!yt) return '';
   const norm = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const hits = await native('soundcloud', `${song.title} ${song.artist}`);
@@ -136,6 +140,7 @@ export function syncLock(cur = state.cur, force = false) {
 
 function onStatus(s: any) {
   const pos = (s.currentTime ?? 0) * 1000;
+  if (s.playing && pos < 1000 && finishedForLoad === loadId) finishedForLoad = -1;
   const i = state.plainLyrics || !prefs.syncedLyrics ? -1 : lineIndex(lines, pos + 300);
   const cur = i >= 0 ? lines[i].text || '...' : '';
   emit({
@@ -145,7 +150,8 @@ function onStatus(s: any) {
     next: !state.plainLyrics && i + 1 < lines.length ? lines[i + 1].text : '',
   });
   syncLock(cur);
-  if (s.didJustFinish) {
+  if (s.didJustFinish && finishedForLoad !== loadId) {
+    finishedForLoad = loadId;
     if (state.repeat === 'one') { void player?.seekTo(0); player?.play(); }
     else if (state.repeat === 'off' && !state.shuffle && qi >= queue.length - 1) { player?.pause(); void player?.seekTo(0); }
     else void skip(1);
@@ -177,6 +183,8 @@ async function startLyrics(song: Song, source: string, retry: boolean) {
 
 async function load(i: number) {
   const mine = ++loadId;
+  finishedForLoad = -1;
+  transitionRequest++;
   await init();
   if (mine !== loadId || !queue.length || !player) return;
   qi = ((i % queue.length) + queue.length) % queue.length;
@@ -196,9 +204,14 @@ async function load(i: number) {
   if (mine !== loadId) return;
   if (!uri) { links.delete(song.id); emit({ loading: false, playing: false, error: "Couldn't play this song. Try another result." }); return; }
   emit({ loading: false });
-  player.replace({ uri });
-  if (!DotMedia) player.setActiveForLockScreen(true, meta(song, song.artist));
-  player.play();
+  try {
+    player.replace({ uri });
+    if (!DotMedia) player.setActiveForLockScreen(true, meta(song, song.artist));
+    player.play();
+  } catch (e: any) {
+    emit({ loading: false, playing: false, error: String(e?.message ?? 'Playback could not start').slice(0, 160) });
+    return;
+  }
   syncLock('', true);
   preloadNext();
   void (async () => {
@@ -269,7 +282,11 @@ export async function playRadio(songs: Song[], index: number) {
   void extend(seed, songs);
   await load(0);
 }
-export const skip = (d: number) => {
+export const skip = async (d: number) => {
+  const request = ++transitionRequest;
+  const delay = Math.max(0, Math.min(10, prefs.queueDelaySeconds || 0)) * 1000;
+  if (delay) await new Promise<void>(resolve => setTimeout(resolve, delay));
+  if (request !== transitionRequest) return;
   if (state.shuffle && d > 0 && queue.length > 1) {
     let n = qi;
     while (n === qi) n = Math.floor(Math.random() * queue.length);
@@ -286,7 +303,12 @@ export function enqueue(song: Song, next: boolean) {
   queue = [...queue.slice(0, at), song, ...queue.slice(at)];
   emit({ queue });
 }
-export const jumpTo = (i: number) => load(i);
+export const jumpTo = async (i: number) => {
+  const request = ++transitionRequest;
+  const delay = Math.max(0, Math.min(10, prefs.queueDelaySeconds || 0)) * 1000;
+  if (delay) await new Promise<void>(resolve => setTimeout(resolve, delay));
+  if (request === transitionRequest) await load(i);
+};
 export const toggle = () => { if (!player) return; if (state.playing) player.pause(); else player.play(); };
 export const seek = (frac: number) => { void player?.seekTo((frac * state.dur) / 1000)?.then?.(() => syncLock(state.cur, true)); };
 export const seekMs = (ms: number) => { void player?.seekTo(ms / 1000)?.then?.(() => syncLock(state.cur, true)); };

@@ -1,3 +1,4 @@
+import { Icon } from './icons';
 import React, { ReactNode, useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -49,14 +50,7 @@ export function Row({ onPress, onLongPress, children }: { onPress: () => void; o
 
 export type GlyphKind = 'play' | 'pause' | 'next' | 'prev';
 export function Glyph({ kind, tint, size }: { kind: GlyphKind; tint: string; size: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill={tint}>
-      {kind === 'play' && <Path d="M6 3 L21 12 L6 21 Z" />}
-      {kind === 'pause' && (<><Rect x="5" y="3" width="5" height="18" /><Rect x="14" y="3" width="5" height="18" /></>)}
-      {kind === 'next' && (<><Path d="M3 3 L17 12 L3 21 Z" /><Rect x="18" y="3" width="3" height="18" /></>)}
-      {kind === 'prev' && (<><Path d="M21 3 L7 12 L21 21 Z" /><Rect x="3" y="3" width="3" height="18" /></>)}
-    </Svg>
-  );
+  return <Icon name={kind} size={size} tint={tint} />;
 }
 
 export function CircleBtn({ size, filled, kind, onPress, label }: {

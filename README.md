@@ -100,10 +100,20 @@ This update expands lyrics presentation, immersive artwork, queue rows, and play
 - Player: the Save / + List / Lyrics / Source / Download buttons are one strip that scrolls sideways.
 - Lyrics source picker moved from the player to the lyrics page (SOURCE button, top right).
 - Lyrics: two new sources, SIMPMUSIC (looks up YouTube Music songs by video id, so no guessing) and QQ MUSIC. Every result from every source is now checked against the song's title, artist and length, and synced lyrics that run past the end of the song are rejected. Earlier saved lyrics (some were the wrong song) are ignored and fetched again.
-- Google sign-in: Settings > Account > "Sign in with Google" opens Google's login in a WebView. After it finishes, the app keeps the session (in secure storage) and shows your Liked music, playlists and YouTube Music's own shelves on the home page. Without signing in you are a guest and everything else works as before. Sign out removes the session.
+- Historical v1.7.2 note: Google sign-in existed in that build. It was removed in v1.8.0; current builds are guest-only and do not retain YouTube login cookies.
 - Home: 13 shelves (albums by genre, community playlists, throwbacks, chill, workout, K-pop...) that load one after another. The 'Jump back in' section only shows when signed in with Google, with a card for your YT Music likes.
 - Search: empty page shows your last 5 searches, suggestions from the artists you play most, and a category grid. Typing shows matches from past searches and songs.
 - Home now follows YouTube Music's own layout: mood chips (All, Energize, Relax...), song-mix lists in pages of four, big mix cards and cover shelves, loaded straight from YouTube Music (personal when signed in, generic as guest). If YouTube does not answer, the fixed shelves are shown instead.
 - Library page redesigned: Library / Downloads switch with a history button, collections (Liked Songs, your playlists, your YouTube Music playlists when signed in), Local folders on the device, Import cards, and a + button to create a playlist.
 - Lock screen lyrics are now an overlay: with music playing, turning the screen on shows the current line (and the lines around it) full screen over the lock screen. Tap to close. It needs Display over other apps (the toggle opens that setting). The notification no longer carries the lyric unless 'Lyric in notification' is on.
 - Now Playing redesigned: background gradient taken from the cover, big rounded cover, title/artist with a ⋮ menu (save, playlist, download, sleep timer...), slim seek bar with a knob, big play button, and a bottom row for lyrics, add to playlist, queue, shuffle and repeat. Shuffle and repeat (off / all / one) are new.
+
+## v1.8.0 update
+- Removed Google / YouTube Music sign-in and all app-side cookie login handling. The YouTube search/provider remains available as requested.
+- Removed the YouTube Data API key setting. Public YouTube playlist import no longer asks for a YouTube API key.
+- Added MusicBrainz metadata fallback for artist / album identification (metadata only, not streaming), plus optional Jamendo track search using the publisher's Jamendo Client ID.
+- Added search-result caching and provider timeouts to prevent searches from waiting indefinitely.
+- Added a configurable queue transition delay (off, 1, 2, 3, 5 or 10 seconds).
+- Fixed duplicate end-of-track handling and added a playback-start error boundary.
+- Replaced the home-page lettermark with the app icon and wired the player progress control to the dotted / solid setting.
+- See `docs/PLAY_STORE_COMPLIANCE.md` before any store submission. The retained NewPipe-based YouTube provider is unofficial and is not guaranteed to meet YouTube or Google Play policies.

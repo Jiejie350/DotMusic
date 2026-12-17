@@ -11,16 +11,16 @@ import { playQueue, playRadio } from './src/player';
 import { NavBar } from './src/nav';
 import { importFromText } from './src/importer';
 import { secret } from './src/store';
-import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, CollectionScreen, SettingsScreen, SignInScreen, YoursScreen } from './src/screens';
+import { AlbumsScreen, DetailScreen, LibraryScreen, LyricsScreen, PlayerScreen, QueueScreen, SearchScreen, CollectionScreen, SettingsScreen, YoursScreen } from './src/screens';
 import * as Clipboard from 'expo-clipboard';
 import { loadUserData, restore, snapshot } from './src/userdata';
 import type { Album, Song, Status } from './src/types';
 import type { Collection } from './src/sources';
 
-type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail' | 'search' | 'yours' | 'lyrics' | 'queue' | 'collection' | 'signin';
+type Screen = 'library' | 'player' | 'settings' | 'albums' | 'detail' | 'search' | 'yours' | 'lyrics' | 'queue' | 'collection';
 const BACK: Record<Screen, Screen> = {
   library: 'library', player: 'library', settings: 'library', search: 'library', yours: 'library',
-  albums: 'yours', detail: 'albums', lyrics: 'player', queue: 'player', collection: 'library', signin: 'settings',
+  albums: 'yours', detail: 'albums', lyrics: 'player', queue: 'player', collection: 'library',
 };
 
 export default function App() {
@@ -38,8 +38,8 @@ export default function App() {
       try { await loadUserData(); } catch {}
       try { await loadAccount(); } catch {}
       try { setAlbums(await loadAlbums()); } catch {}
-      // Clear logins left behind by older versions (Spotify, Navidrome, Jellyfin).
-      for (const k of ['sp_access', 'sp_refresh', 'sp_exp', 'srv_pass', 'jf_token', 'jf_uid']) secret.del(k).catch(() => {});
+      // Clear credentials from older builds; DotMusic is guest-only for YouTube.
+      for (const k of ['sp_access', 'sp_refresh', 'sp_exp', 'srv_pass', 'jf_token', 'jf_uid', 'yt_cookie']) secret.del(k).catch(() => {});
       try {
         if (await requestAccess()) {
           let list = await applyLocalMeta(await loadSongs());
@@ -110,9 +110,8 @@ export default function App() {
           {screen === 'collection' && coll && <CollectionScreen c={coll} onPlay={play} onBack={() => setScreen('library')} />}
           {screen === 'search' && <SearchScreen onPlay={radio} onBack={() => setScreen('library')} />}
           {screen === 'settings' && (
-            <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup} onSignIn={() => setScreen('signin')} />
+            <SettingsScreen status={status} onExport={exportBackup} onRestore={restoreBackup} />
           )}
-          {screen === 'signin' && <SignInScreen onBack={() => setScreen('settings')} onDone={() => setScreen('library')} />}
           {screen === 'albums' && (
             <AlbumsScreen albums={albums} status={status} onImport={doImport}
               onOpen={id => { setOpenId(id); setScreen('detail'); }} onBack={() => setScreen('yours')} />

@@ -5,13 +5,11 @@ import * as Clipboard from 'expo-clipboard';
 import { color, GUTTER, mono } from './theme';
 import { Decrypt } from './motion';
 import { canDownload, download, loadDownloads, removeDownload, useDownloads } from './downloads';
-import { Btn, CircleBtn, CrossFade, DotBar, EasedFade, Field, Hang, Label, Row, SeekBar, Sheet, StatusLine, ToggleRow } from './ui';
+import { Btn, CircleBtn, CrossFade, DotBar, EasedFade, Field, Hang, Label, Row, Sheet, StatusLine, ToggleRow } from './ui';
 import { chooseSource, cycleRepeat, cycleSleep, enqueue, jumpTo, seek, seekMs, skip, syncLock, toggle, toggleShuffle, usePlayer } from './player';
-import { kv, secret, PROVIDERS, prefs, setLineBar, setLockLyrics, setNotifLyric, setProvider, setArtworkLookup } from './store';
-import { WebView } from 'react-native-webview';
+import { kv, secret, PROVIDERS, prefs, setLineBar, setQueueDelay, setLockLyrics, setNotifLyric, setProvider, setArtworkLookup } from './store';
 import { browse, collectionTracks, search, type Collection } from './sources';
-import { accountShelves, homeFeed, homeMore, LOGIN_UA, LOGIN_URL, signIn, signOut, useAccount, type AccountShelf, type FeedChip, type FeedSection } from './account';
-import DotYoutube from '../modules/dot-youtube';
+import { homeFeed, homeMore, type FeedChip, type FeedSection } from './account';
 import DotMedia from '../modules/dot-media';
 import { usePalette } from './palette';
 import { Icon, type IconName } from './icons';
@@ -116,41 +114,6 @@ function Shelf({ title, kind, q, delay, onOpen }: { title: string; kind: 'albums
   return <ShelfRow title={title} items={items} onOpen={onOpen} />;
 }
 
-/** Shelves from the signed-in Google account: likes, own playlists and YouTube Music's picks. */
-function AccountShelves({ onOpen }: { onOpen: (c: Collection) => void }) {
-  const acct = useAccount();
-  const [shelves, setShelves] = useState<AccountShelf[]>([]);
-  useEffect(() => {
-    let live = true;
-    if (!acct.signedIn) { setShelves([]); return; }
-    accountShelves().then(r => { if (live) setShelves(r); }).catch(() => {});
-    return () => { live = false; };
-  }, [acct.signedIn]);
-  return <View>{shelves.map(sh => <ShelfRow key={sh.title} title={sh.title} items={sh.items} onOpen={onOpen} />)}</View>;
-}
-
-export function SignInScreen({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const done = useRef(false);
-  const check = async (url: string) => {
-    if (done.current || !/^https:\/\/music\.youtube\.com/.test(url)) return;
-    const jar = DotYoutube?.cookies?.('https://music.youtube.com') ?? '';
-    if (/(?:^|[;\s])SAPISID=/.test(jar)) { done.current = true; await signIn(jar); onDone(); }
-  };
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ ...Pad, flexDirection: 'row', alignItems: 'center', paddingTop: 12 }}>
-        <Btn label="BACK" onPress={onBack} />
-        <Label style={{ flex: 1 }} lines={2}>SIGN IN WITH THE GOOGLE ACCOUNT YOU USE FOR YOUTUBE MUSIC</Label>
-      </View>
-      {DotYoutube?.cookies
-        ? <WebView style={{ flex: 1, marginTop: 10, backgroundColor: color.bg }} source={{ uri: LOGIN_URL }} userAgent={LOGIN_UA}
-            javaScriptEnabled domStorageEnabled thirdPartyCookiesEnabled sharedCookiesEnabled
-            onNavigationStateChange={n => void check(n.url)} onLoadEnd={e => void check(e.nativeEvent.url)} />
-        : <View style={Pad}><StatusLine s={{ kind: 'error', text: 'This build cannot sign in. Update the app.' }} /></View>}
-    </View>
-  );
-}
-
 function ShelfRow({ title, items, onOpen }: { title: string; items: Collection[]; onOpen: (c: Collection) => void }) {
   if (!items.length) return null;
   return (
@@ -191,7 +154,7 @@ export function CollectionScreen({ c, onPlay, onBack }: { c: Collection; onPlay:
           {c.art ? <Image source={{ uri: c.art }} style={{ width: 96, height: 96, borderRadius: 14, marginRight: 14, backgroundColor: color.surface }} /> : null}
           <View style={{ flex: 1 }}>
             <Text numberOfLines={3} style={{ color: color.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.6 }}>{c.title}</Text>
-            <Label style={{ marginTop: 5 }}>{`${c.artist || 'YT MUSIC'} · ${c.kind === 'albums' ? 'ALBUM' : 'PLAYLIST'}`.toUpperCase()}</Label>
+            <Label style={{ marginTop: 5 }}>{`${c.artist || 'YOUTUBE'} · ${c.kind === 'albums' ? 'ALBUM' : 'PLAYLIST'}`.toUpperCase()}</Label>
           </View>
         </View>
         <View style={{ flexDirection: 'row', marginTop: 14 }}>
@@ -301,7 +264,6 @@ function HomeFeed({ denied, onAccount, onOpen, onPlayList, onMenu }: {
   denied: boolean; onAccount: () => void;
   onOpen: (c: Collection) => void; onPlayList: (list: Song[], i: number) => void; onMenu: (s: Song) => void;
 }) {
-  const acct = useAccount();
   const [chips, setChips] = useState<FeedChip[]>([]);
   const [sel, setSel] = useState(-1);
   const [sections, setSections] = useState<FeedSection[]>([]);
@@ -326,7 +288,7 @@ function HomeFeed({ denied, onAccount, onOpen, onPlayList, onMenu }: {
       }
     } catch { if (mine === token.current) setState(prev => (prev === 'ready' ? prev : 'failed')); }
   };
-  useEffect(() => { void load(); }, [acct.signedIn]);
+  useEffect(() => { void load(); }, []);
 
   const pill = (label: string, on: boolean, press: () => void) => (
     <Pressable key={label} onPress={press} style={{ height: 40, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 20, marginRight: 8, backgroundColor: on ? '#FFFFFF' : '#1F1F21' }}>
@@ -337,18 +299,14 @@ function HomeFeed({ denied, onAccount, onOpen, onPlayList, onMenu }: {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10 }}>
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '900' }}>d</Text>
-        </View>
+        <Image source={require('../assets/icon.png')} resizeMode="contain" style={{ width: 40, height: 40, borderRadius: 10 }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1, marginHorizontal: 12 }} contentContainerStyle={{ alignItems: 'center' }}>
           {pill('All', sel === -1, () => void load())}
           {chips.map((c, i) => pill(c.title, sel === i, () => void load(c, i)))}
         </ScrollView>
-        <Pressable onPress={onAccount} hitSlop={8} accessibilityRole="button" accessibilityLabel={acct.signedIn ? 'Account' : 'Sign in'}
+        <Pressable onPress={onAccount} hitSlop={8} accessibilityRole="button" accessibilityLabel="Settings"
           style={{ width: 42, height: 42, borderRadius: 21, overflow: 'hidden', backgroundColor: '#1F1F21', alignItems: 'center', justifyContent: 'center' }}>
-          {acct.signedIn && acct.avatar
-            ? <Image source={{ uri: acct.avatar }} style={{ width: 42, height: 42 }} />
-            : <Icon name="user" size={22} tint={color.text} />}
+          <Icon name="settings" size={22} tint={color.text} />
         </Pressable>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
@@ -357,7 +315,6 @@ function HomeFeed({ denied, onAccount, onOpen, onPlayList, onMenu }: {
         {state === 'failed'
           ? SHELVES.map((sh, i) => <Shelf key={sh.title} title={sh.title} kind={sh.kind} q={sh.q} delay={300 + i * 500} onOpen={onOpen} />)
           : sections.map((sec, i) => <FeedBlock key={sec.title + i} sec={sec} onOpen={onOpen} onPlayList={onPlayList} onMenu={onMenu} />)}
-        {sel === -1 ? <AccountShelves onOpen={onOpen} /> : null}
       </ScrollView>
     </View>
   );
@@ -433,7 +390,7 @@ export function PlayerScreen({ onBack, onQueue, onLyrics }: { onBack: () => void
         </View>
         {p.loading ? <View style={{ paddingHorizontal: GUTTER }}><StatusLine s={{ kind: 'busy', text: 'Loading song…' }} /></View>
           : p.error ? <View style={{ paddingHorizontal: GUTTER }}><StatusLine s={{ kind: 'error', text: p.error }} /></View> : null}
-        <View style={{ paddingHorizontal: GUTTER - 4, marginTop: 14 }}><SeekBar progress={p.dur ? p.pos / p.dur : 0} onSeek={seek} /></View>
+        <View style={{ paddingHorizontal: GUTTER - 4, marginTop: 14 }}><DotBar progress={p.dur ? p.pos / p.dur : 0} onSeek={seek} line={prefs.lineBar} /></View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: GUTTER + 4, marginTop: 2 }}>
           <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 16 }}>{fmt(p.pos)}</Text>
           <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 16 }}>{quality}</Text>
@@ -609,35 +566,20 @@ export function YoursScreen({ songs, onPlay, onAlbums, onOpenCollection, onSetti
 }) {
   const ud = useUserData();
   const dl = useDownloads();
-  const acct = useAccount();
   const [view, setView] = useState<'library' | 'downloads' | 'history'>('library');
   const [open, setOpen] = useState('');            // '__likes', a playlist id, or 'folder:<name>'
-  const [online, setOnline] = useState<Collection[]>([]);
-  const [ytLikes, setYtLikes] = useState<Song[]>([]);
+  const online: Collection[] = [];
   const [hidden, setHidden] = useState<string[]>([]);
   useEffect(() => {
     kv.get('hidden_playlists').then(v => { try { const a = JSON.parse(v || '[]'); if (Array.isArray(a)) setHidden(a); } catch {} });
   }, []);
   const saveHidden = (next: string[]) => { setHidden(next); void kv.set('hidden_playlists', JSON.stringify(next)); };
-  useEffect(() => {
-    let live = true;
-    if (!acct.signedIn) { setYtLikes([]); return; }
-    collectionTracks({ id: 'VLLM', browseId: 'VLLM', title: 'Liked music', artist: '', url: '', kind: 'playlists' })
-      .then(r => { if (live && typeof r !== 'string') setYtLikes(r); }).catch(() => {});
-    return () => { live = false; };
-  }, [acct.signedIn]);
-  // Songs hearted in the app and songs liked on YouTube Music, as one list.
-  const likes = useMemo(() => [...ud.favs, ...ytLikes.filter(s => !ud.favs.some(f => f.id === s.id))], [ud.favs, ytLikes]);
+  const likes = useMemo(() => [...ud.favs], [ud.favs]);
   const shown = online.filter(c => c.id !== 'VLLM' && c.browseId !== 'VLLM' && !hidden.includes(c.id));
   const [make, setMake] = useState(false);
   const [name, setName] = useState('');
   useEffect(() => { void loadDownloads(); }, []);
-  useEffect(() => {
-    let live = true;
-    if (!acct.signedIn) { setOnline([]); return; }
-    accountShelves().then(r => { if (live) setOnline(r.flatMap(sh => sh.items)); }).catch(() => {});
-    return () => { live = false; };
-  }, [acct.signedIn]);
+
 
   const downloaded = Object.values(dl.saved).map(d => d.song);
   const folders = useMemo(() => {
@@ -710,15 +652,15 @@ export function YoursScreen({ songs, onPlay, onAlbums, onOpenCollection, onSetti
           </View>
         ) : (
           <View>
-            <Text style={{ color: color.dim, fontSize: 16, paddingHorizontal: GUTTER, marginTop: 20, marginBottom: 8 }}>{count} {acct.signedIn ? 'online collections' : 'collections'}</Text>
+            <Text style={{ color: color.dim, fontSize: 16, paddingHorizontal: GUTTER, marginTop: 20, marginBottom: 8 }}>{count} collections</Text>
             <CRow tile={<Tile glyph="heart" tint={['#6D5CF6', '#A855F7']} />} title="Liked Songs" sub={`${likes.length} favorite tracks`} onPress={() => setOpen('__likes')} />
             {ud.lists.map(l => (
               <CRow key={l.id} tile={<Tile art={l.songs.find(s => s.art)?.art} glyph="music" tint={['#3A3F4B', '#1B1E25']} />} title={l.name} sub={`${l.songs.length} songs`}
                 onPress={() => setOpen(l.id)} onMore={() => confirmDelete(l.name, () => deleteList(l.id))} />
             ))}
             {shown.map(c => (
-              <CRow key={c.id} tile={<Tile art={c.art} glyph={c.id === 'VLLM' ? 'like' : 'music'} tint={['#F472B6', '#A855F7']} />} title={c.title} sub={c.artist || 'YouTube Music'} onPress={() => onOpenCollection(c)}
-                onMore={() => Alert.alert(`Remove ${c.title}?`, 'It disappears from your Library here. It will NOT be deleted from your YouTube account.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => saveHidden([...hidden, c.id]) }])} />
+              <CRow key={c.id} tile={<Tile art={c.art} glyph={c.id === 'VLLM' ? 'like' : 'music'} tint={['#F472B6', '#A855F7']} />} title={c.title} sub={c.artist || 'Music collection'} onPress={() => onOpenCollection(c)}
+                onMore={() => Alert.alert(`Remove ${c.title}?`, 'It disappears from your Library here.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => saveHidden([...hidden, c.id]) }])} />
             ))}
             {hidden.length ? (
               <Pressable onPress={() => saveHidden([])} style={{ paddingHorizontal: GUTTER, paddingVertical: 12 }}>
@@ -734,8 +676,7 @@ export function YoursScreen({ songs, onPlay, onAlbums, onOpenCollection, onSetti
             <BigTitle title="Import" sub="Import collections from other sources" />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER }}>
               {[
-                { title: 'YouTube Music link', sub: 'Paste an album or playlist link', glyph: 'link' as IconName, tint: '#211A1C', press: onAlbums },
-                { title: acct.signedIn ? 'Google account' : 'Connect YouTube Music', sub: acct.signedIn ? acct.name || 'Connected' : 'Sign in with Google', glyph: 'user' as IconName, tint: '#17191C', press: onSettings },
+                { title: 'YouTube link', sub: 'Paste a public playlist link', glyph: 'link' as IconName, tint: '#211A1C', press: onAlbums },
               ].map(c => (
                 <Pressable key={c.title} onPress={c.press} style={{ width: 250, height: 150, borderRadius: 22, padding: 18, marginRight: 12, backgroundColor: c.tint, borderWidth: 1, borderColor: color.line, justifyContent: 'space-between' }}>
                   <Icon name={c.glyph} size={32} tint={color.text} />
@@ -774,7 +715,7 @@ export function AlbumsScreen({ albums, status, onImport, onOpen, onBack }: {
       <View style={Pad}>
         <View style={{ flexDirection: 'row', paddingTop: 12 }}><Btn label="BACK" onPress={onBack} /></View>
         <Title>Albums</Title>
-        <Field value={text} hint="Paste a YT Music link" onChange={setText} />
+        <Field value={text} hint="Paste a public YouTube playlist link" onChange={setText} />
         <View style={{ flexDirection: 'row', marginTop: 8 }}>
           <Btn label="PASTE" onPress={async () => setText(await Clipboard.getStringAsync())} />
           <Btn label="IMPORT" accent onPress={() => { onImport(text.trim()); setText(''); }} />
@@ -965,11 +906,10 @@ export function SearchScreen({ onPlay, onBack }: { onPlay: (list: Song[], i: num
   );
 }
 
-export function SettingsScreen({ status, onExport, onRestore, onSignIn }: {
+export function SettingsScreen({ status, onExport, onRestore }: {
   status: Status;
-  onExport: () => void; onRestore: () => void; onSignIn: () => void;
+  onExport: () => void; onRestore: () => void;
 }) {
-  const acct = useAccount();
   const [lock, setLock] = useState(prefs.lockLyrics);
   const [notifOn, setNotifOn] = useState(prefs.notifLyric);
   const [access, setAccess] = useState(true);
@@ -980,10 +920,11 @@ export function SettingsScreen({ status, onExport, onRestore, onSignIn }: {
     return () => sub.remove();
   }, []);
   const [prov, setProv] = useState({ ...prefs.providers });
-  const [ytKey, setYtKey] = useState('');
+  const [queueDelay, setQueueDelayState] = useState(prefs.queueDelaySeconds);
   const [lineOn, setLineOn] = useState(prefs.lineBar);
   const [artworkOn, setArtworkOn] = useState(prefs.artworkLookup);
   const [mxmKey, setMxmKey] = useState('');
+  const [jamendoId, setJamendoId] = useState('');
   const [synced, setSynced] = useState(true);
   const [blurLyrics, setBlurLyrics] = useState(true);
   const [liveBg, setLiveBg] = useState(true);
@@ -992,8 +933,8 @@ export function SettingsScreen({ status, onExport, onRestore, onSignIn }: {
   const savePref = (key: string, value: boolean) => { void kv.set('pref_' + key, value ? '1' : '0'); };
   const loadBool = async (key: string, fallback: boolean) => (await kv.get('pref_' + key)) === '' ? fallback : (await kv.get('pref_' + key)) === '1';
   useEffect(() => {
-    kv.get('yt_key').then(setYtKey);
     secret.get('mxm_key').then(setMxmKey);
+    secret.get('jamendo_client_id').then(setJamendoId);
     loadBool('synced', true).then(setSynced); loadBool('blurLyrics', true).then(setBlurLyrics);
     loadBool('liveBg', true).then(setLiveBg); loadBool('immersive', false).then(setImmersive);
     loadBool('canvasLyrics', false).then(setCanvasLyrics);
@@ -1005,21 +946,8 @@ export function SettingsScreen({ status, onExport, onRestore, onSignIn }: {
         <View style={{ paddingTop: 12 }} />
         <Title>Settings</Title>
         <Divider />
-        <View style={{ marginTop: 20, marginBottom: 10 }}><Label>ACCOUNT</Label></View>
-        {acct.signedIn ? (
-          <View>
-            <Text style={{ color: color.text, fontSize: 16, fontWeight: '700' }}>{acct.name || 'Google account'}</Text>
-            <Text style={help}>Connected to YouTube Music. Your likes, playlists and picks show on the home page.</Text>
-            <View style={{ flexDirection: 'row', marginTop: 8 }}><Btn label="SIGN OUT" onPress={() => confirmDelete('this sign-in from the app', () => void signOut())} /></View>
-          </View>
-        ) : (
-          <View>
-            <Text style={{ color: color.text, fontSize: 16, fontWeight: '700' }}>Guest</Text>
-            <Text style={help}>{acct.notice || 'Sign in with Google to connect YouTube Music: your liked music, playlists and recommendations.'}</Text>
-            <View style={{ flexDirection: 'row', marginTop: 8 }}><Btn label="SIGN IN WITH GOOGLE" accent onPress={onSignIn} /></View>
-          </View>
-        )}
-        <View style={{ height: 18 }} />
+        <View style={{ marginTop: 20, marginBottom: 10 }}><Label>ACCOUNT & PRIVACY</Label></View>
+        <Text style={help}>DotMusic does not ask you to sign in to Google or YouTube Music. Music search is guest-only; local playlists, favorites and history stay in the app.</Text>
         <Divider />
         <ToggleRow title="LOCK SCREEN LYRICS" desc="Shows the current line over the lock screen when you turn the screen on while music plays. Tap it to close. Needs Display over other apps."
           value={lock}
@@ -1041,6 +969,14 @@ export function SettingsScreen({ status, onExport, onRestore, onSignIn }: {
 
         <ToggleRow title="LINE PROGRESS BAR" desc="Use a solid line instead of dots on the player." value={lineOn}
           onChange={v => { setLineOn(v); void setLineBar(v); }} />
+        <Divider />
+        <View style={{ paddingVertical: 14 }}>
+          <Label>QUEUE TRANSITION DELAY</Label>
+          <Text style={help}>Wait before the next queued song starts. Applies to next/skip and automatic track changes.</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+            {[0, 1, 2, 3, 5, 10].map(seconds => <Btn key={seconds} label={seconds === 0 ? 'OFF' : `${seconds}s`} accent={queueDelay === seconds} onPress={() => { setQueueDelayState(seconds); void setQueueDelay(seconds); }} />)}
+          </View>
+        </View>
         <Divider />
 
         <View style={{ marginTop: 28, marginBottom: 4 }}><Label>ARTWORK & METADATA</Label></View>
@@ -1077,15 +1013,16 @@ export function SettingsScreen({ status, onExport, onRestore, onSignIn }: {
         </View>
 
         <View style={{ marginTop: 28 }}><Label>MUSIC SOURCES</Label></View>
-        <Text style={{ color: color.dim, fontSize: 14, marginTop: 6 }}>Songs come from YouTube Music and SoundCloud. No setup needed.</Text>
+        <Text style={{ color: color.dim, fontSize: 14, marginTop: 6 }}>Search providers: YouTube and SoundCloud. No Google or YouTube Music account connection is used.</Text>
         <Divider />
         <View style={{ marginTop: 20, marginBottom: 10 }}><Label>MUSIXMATCH LYRICS</Label></View>
         <Field value={mxmKey} hint="Musixmatch API key" onChange={v => { setMxmKey(v); void (v ? secret.set('mxm_key', v) : secret.del('mxm_key')); }} />
         <Text style={help}>Optional plain-text lyrics provider. Requires a Musixmatch developer API key; synced timestamps are not provided by this integration.</Text>
 
-        <View style={{ marginTop: 28, marginBottom: 10 }}><Label>YOUTUBE MUSIC</Label></View>
-        <Field value={ytKey} hint="YouTube Data API key" onChange={v => { setYtKey(v); void kv.set('yt_key', v); }} />
-        <Text style={help}>Needed to read album links. YT Music has no official account login, so there is no sign-in: paste links in Albums (Share, then Copy link).</Text>
+        <View style={{ marginTop: 28, marginBottom: 10 }}><Label>ONLINE MUSIC</Label></View>
+        <Text style={help}>YouTube search remains available without a Google sign-in or YouTube Data API key. Jamendo is an optional licensed independent-music catalog; register your app with Jamendo and paste its Client ID below. Check the license attached to each track before redistribution or downloads.</Text>
+        <View style={{ marginTop: 12 }}><Field value={jamendoId} hint="Jamendo Client ID (optional)" onChange={v => { setJamendoId(v); void (v.trim() ? secret.set('jamendo_client_id', v.trim()) : secret.del('jamendo_client_id')); }} /></View>
+        <Text style={help}>MusicBrainz is used for metadata only. It does not provide playable audio. YouTube's retained NewPipe-based integration is unofficial and is not automatically Play Store compliant.</Text>
         <StatusLine s={status} />
       </View>
     </ScrollView>
