@@ -14,6 +14,7 @@ import { enrichSong, isUnknownArtist } from './enrichment';
 let loadId = 0;
 let finishedForLoad = -1;
 let transitionRequest = 0;
+let playbackWatchdog: ReturnType<typeof setTimeout> | null = null;
 
 /** Resolved stream links, kept for a while so replays and preloaded songs start right away. */
 const links = new Map<string, { at: number; job: Promise<string> }>();
@@ -139,6 +140,19 @@ export function syncLock(cur = state.cur, force = false) {
 }
 
 function onStatus(s: any) {
+  // Expo Audio reports decoder/network failures through the status event.
+  // Clear the stuck state so queue controls remain usable after a bad stream.
+  if (s.error) {
+    if (playbackWatchdog) clearTimeout(playbackWatchdog);
+    playbackWatchdog = null;
+    try { player?.pause(); } catch { /* player may already be released */ }
+    emit({ loading: false, playing: false, error: String(s.error).slice(0, 180) || 'This audio stream failed.' });
+    return;
+  }
+  if (s.playing && playbackWatchdog) {
+    clearTimeout(playbackWatchdog);
+    playbackWatchdog = null;
+  }
   const pos = (s.currentTime ?? 0) * 1000;
   if (s.playing && pos < 1000 && finishedForLoad === loadId) finishedForLoad = -1;
   const i = state.plainLyrics || !prefs.syncedLyrics ? -1 : lineIndex(lines, pos + 300);
@@ -183,6 +197,8 @@ async function startLyrics(song: Song, source: string, retry: boolean) {
 
 async function load(i: number) {
   const mine = ++loadId;
+  if (playbackWatchdog) clearTimeout(playbackWatchdog);
+  playbackWatchdog = null;
   finishedForLoad = -1;
   transitionRequest++;
   await init();
@@ -199,15 +215,30 @@ async function load(i: number) {
   addHistory(song);
   // Autoplay: top the queue up with related songs before it runs out.
   if (/^(ytm|sc):/.test(song.id) && queue.length > 1 && qi >= queue.length - 2 && state.repeat === 'off') void extend(song);
-  if (/^(ytm|sc):/.test(song.id)) player.pause();
+  // Stop the previous item for every provider before replacing its source.
+  // This avoids a failed/unsupported stream leaving the old decoder in a stuck state.
+  try { player.pause(); } catch { /* ignore */ }
   const uri = await playableUri(song);
   if (mine !== loadId) return;
-  if (!uri) { links.delete(song.id); emit({ loading: false, playing: false, error: "Couldn't play this song. Try another result." }); return; }
-  emit({ loading: false });
+  if (!uri) {
+    links.delete(song.id);
+    emit({ loading: false, playing: false, error: "Couldn't resolve this audio stream. Try another result." });
+    return;
+  }
   try {
     player.replace({ uri });
     if (!DotMedia) player.setActiveForLockScreen(true, meta(song, song.artist));
     player.play();
+    emit({ loading: false, error: '' });
+    // Some providers return a URL that resolves but never produces audio.
+    // Release the UI from that state; the user can skip or select another song.
+    playbackWatchdog = setTimeout(() => {
+      if (mine === loadId && !state.playing && !state.error) {
+        try { player?.pause(); } catch { /* ignore */ }
+        emit({ loading: false, playing: false, error: 'This stream did not start. Try another version or song.' });
+      }
+      playbackWatchdog = null;
+    }, 18000);
   } catch (e: any) {
     emit({ loading: false, playing: false, error: String(e?.message ?? 'Playback could not start').slice(0, 160) });
     return;
